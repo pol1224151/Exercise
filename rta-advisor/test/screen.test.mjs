@@ -966,6 +966,7 @@ assert.match(fifthPick.reason.summary, /迴避增加 30%/);
 assert.match(fifthPick.reason.summary, /不是因為選用率/);
 assert.match(fifthPick.reason.summary, /保護位是伊凡娜，不能禁/);
 assert.match(fifthPick.reason.summary, /其餘不確定/);
+assert.match(fifthPick.reason.summary, /比其他人多改了/);
 assert.equal(fifthPick.reason.summary.includes("選用率排名"), false);
 assert.equal(fifthPick.reason.summary.includes("依選用率排"), false);
 const stayText = fifthPick.reason.summary.split("小春留下：")[1].split("小春被禁：")[0];
@@ -986,10 +987,40 @@ const noSetsuka = parseRoster({
   heroes: ["School Nurse Yulha", "Lady of the Scales", "Boss Arunka", "Haru", "Perfumer Byblis", "Eye of the Abyss Fumyr", "Zio", "Ivana", "Destina"].map(bare),
 }, catalog);
 const invalidFifth = guidedDraft(catalog, noSetsuka, fifthBoard, { trials: 1, rank: "champion" });
-assert.equal(invalidFifth.action.title, "建議無效");
-assert.deepEqual(invalidFifth.action.ids, []);
-assert.match(invalidFifth.reason.summary, /雪花不在有配裝的名單裡/);
-assert.match(invalidFifth.reason.summary, /不換成別的名字/);
+assert.equal(invalidFifth.action.ids.includes("setsuka"), false);
+assert.match(invalidFifth.reason.summary, /不確定|比其他人多改了/);
+assert.equal(invalidFifth.reason.summary.includes("選用率排名"), false);
+const buffRoster = parseRoster({
+  heroes: ["Destina", "Flan", "Belian", "Haru", "Seaside Bellona", "Alencia", "Yufine", "Setsuka", "Straze"].map(bare),
+}, catalog);
+const buffBoard = {
+  userFirst: true,
+  rule: "none",
+  prebansDone: true,
+  enemyPrebansDone: true,
+  prebans: ["cidd", "kise"],
+  enemyPrebans: ["belian", "harsetti"],
+  userPicks: ["destina", "flan", "belian", "haru"],
+  enemyPicks: ["arbiter-vildred", "perfumer-byblis", "estelle", "notos"],
+};
+const buffFifth = guidedDraft(catalog, buffRoster, buffBoard, { trials: 1, rank: "champion" });
+assert.equal(buffFifth.action.ids[0], "setsuka");
+assert.notEqual(buffFifth.action.ids[0], "seaside-bellona");
+assert.notEqual(buffFifth.action.ids[0], "alencia");
+assert.match(buffFifth.reason.summary, /比其他人多改了/);
+assert.equal(buffFifth.reason.summary.includes("選用率排名"), false);
+const stripRoster = parseRoster({
+  heroes: ["Destina", "Belian", "Angelica", "Montmorancy", "Seaside Bellona", "Alencia"].map(bare),
+}, catalog);
+const stripOnly = guidedDraft(catalog, stripRoster, {
+  ...buffBoard,
+  userPicks: ["destina", "belian", "angelica", "montmorancy"],
+}, { trials: 1, rank: "champion" });
+assert.match(stripOnly.action.title, /不確定/);
+assert.match(stripOnly.reason.summary, /海邊的維爾蘿娜/);
+assert.match(stripOnly.reason.summary, /艾蓮西雅/);
+assert.match(stripOnly.reason.summary, /一樣多/);
+assert.equal(stripOnly.reason.summary.includes("選用率排名"), false);
 
 const ranked = rankPickerHeroes([
   { id: "low", rarity: 5, code: "a" },

@@ -4585,10 +4585,17 @@ function skillBlob(hero) {
   return (sdHero(hero?.code)?.技能 || []).map((skill) => (skill.效果 || []).join("")).join("。");
 }
 
+function dealsDamage(text) {
+  return String(text || "").split("。").some((sentence) => {
+    const row = sentence.trim();
+    if (!row || /傷害減少|傷害量減少|減傷/.test(row)) return false;
+    return /傷害/.test(row) || /貫穿\d/.test(row);
+  });
+}
+
 function isCarry(hero) {
   if (!CARRY_ROLES.has(hero?.role)) return false;
-  const text = skillBlob(hero);
-  return /傷害/.test(text) || /貫穿\d/.test(text);
+  return dealsDamage(skillBlob(hero));
 }
 
 function isOpenerBar(hero) {
@@ -4600,13 +4607,6 @@ function bannableCarries(catalog, userPicks) {
   return userPicks
     .map((id, index) => ({ id, index, hero: catalogHero(catalog, id) }))
     .filter((row) => row.index !== 2 && isCarry(row.hero));
-}
-
-function setsukaReady(catalog, roster) {
-  const hero = catalogHero(catalog, "setsuka");
-  const geared = (roster?.heroes || []).some((own) => own.geared && canonicalId(own.id) === "setsuka");
-  const skills = (sdHero(hero?.code)?.技能 || []).length > 0;
-  return { hero, geared, skills };
 }
 
 function storedTurns(hero, limit = 3) {
@@ -4666,50 +4666,106 @@ function fifthPick(catalog, roster, userPicks, enemyPicks, enemyTurn, list) {
   const named = (test) => foes.filter((row) => test(skillBlob(row.hero))).map((row) => row.hero.nameZh);
   const barrierNames = named((text) => /防護罩/.test(text));
   const attackNames = named((text) => /攻擊力增加/.test(text));
-  const damageNames = named((text) => /傷害/.test(text));
+  const damageNames = foes.filter((row) => dealsDamage(skillBlob(row.hero))).map((row) => row.hero.nameZh);
   const reviveNames = named((text) => /復活/.test(text));
-  const gate = setsukaReady(catalog, roster);
-  const order = new Map(gearedCards(catalog, roster).map((hero, index) => [canonicalId(hero.id), index]));
+  const openers = foes.filter((row) => isOpenerBar(row.hero));
+  const openerNames = openers.map((row) => row.hero.nameZh);
+  const fastestOpener = openers
+    .map((row) => ({ name: row.hero.nameZh, median: medianOf(row.hero) }))
+    .filter((row) => typeof row.median === "number")
+    .sort((left, right) => right.median - left.median)[0] || null;
+  const links = enableLinks(foes.map((row) => row.hero));
+  const defLink = links.find((link) => link.source && /防禦力減少/.test(link.what || "") && link.targets.some((target) => dealsDamage(skillBlob(target))));
+  const teamCleanse = foes.some((row) => pageChunks(row.hero).some((chunk) => /解除[^。]{0,16}弱化/.test(chunk) && /我軍|隊友/.test(chunk) && !/解除自己/.test(chunk)));
+  const cleanseNames = foes
+    .filter((row) => pageChunks(row.hero).some((chunk) => /解除[^。]{0,16}弱化/.test(chunk) && /我軍|隊友/.test(chunk) && !/解除自己/.test(chunk)))
+    .map((row) => row.hero.nameZh);
+  const lineLabel = {
+    gap: "還能被禁的輸出",
+    evade: "迴避",
+    opener: "開場",
+    speed: "速度",
+    combo: "連攜",
+    control: "控場",
+    strip: "解除強化",
+  };
   const answered = [];
   for (const row of list) {
     const text = skillBlob(row.hero);
-    if (!text || !isCarry(row.hero)) continue;
-    if (storedKit(row.hero).control || isOpenerBar(row.hero)) continue;
-    const answers = [];
-    if (gap) answers.push(`${gapName}被禁後仍能打。技能頁有傷害，禁掉${gapName}不會讓我方沒有輸出。`);
-    const buffParts = [];
-    if (barrierNames.length && storedKit(row.hero).strip) buffParts.push(`${barrierNames.join("、")}的防護罩`);
-    if (attackNames.length && storedKit(row.hero).strip) buffParts.push(`${attackNames.join("、")}的攻擊力增加`);
-    if (buffParts.length) answers.push(`解除強化，打到${buffParts.join("、")}。`);
+    if (!text) continue;
+    const lines = [];
+    if (gap && isCarry(row.hero)) lines.push({ key: "gap", text: `${gapName}被禁後仍能打。技能頁有傷害，禁掉${gapName}不會讓我方沒有輸出。` });
     const evade = text.match(/迴避增加\s*(\d+(?:\.\d+)?)%/);
-    if (evade && damageNames.length) answers.push(`迴避增加 ${evade[1]}%，${damageNames.join("、")}的傷害要先打過迴避。`);
-    if (!answers.length) continue;
-    answered.push({ ...row, answers, order: order.get(canonicalId(row.id)) ?? 9999 });
+    if (evade && damageNames.length) lines.push({ key: "evade", text: `迴避增加 ${evade[1]}%，${damageNames.join("、")}的傷害要先打過迴避。` });
+    const openerQuote = pageChunks(row.hero).find((chunk) => (
+      (/技能冷卻時間增加/.test(chunk) && !/不會受到|增加到最多的狀態開始|全部重置/.test(chunk))
+      || /速攻值減少/.test(chunk)
+    ));
+    if (openerNames.length && openerQuote) lines.push({ key: "opener", text: `對上開場的${openerNames.join("、")}。技能頁寫著：${openerQuote}。` });
+    const file = fileSpeedOf(roster, row.id);
+    if (typeof file === "number" && fastestOpener && file >= fastestOpener.median) {
+      lines.push({ key: "speed", text: `匯入速度 ${file}，對上${fastestOpener.name}的中位 ${fastestOpener.median}。沒有匯入速度的人不比這一條。` });
+    }
+    const cleanse = pageChunks(row.hero).find((chunk) => /解除[^。]{0,16}弱化/.test(chunk) && /我軍|隊友/.test(chunk) && !/解除自己/.test(chunk));
+    if (cleanse && defLink) {
+      const targets = defLink.targets.filter((target) => dealsDamage(skillBlob(target))).map((target) => target.nameZh).join("、");
+      lines.push({ key: "combo", text: `${defLink.source.nameZh}的防禦力減少讓${targets}的傷害成立。技能頁寫著「${cleanse}」，這條連攜接不上。` });
+    }
+    const controlQuote = pageChunks(row.hero).find((chunk) => /恐懼|暈眩|睡眠|束縛|挑釁|沉默|僵直|無法行動/.test(chunk));
+    if (controlQuote && !teamCleanse) {
+      const victims = foes.filter((item) => item.index !== 2).map((item) => item.hero.nameZh);
+      if (victims.length) lines.push({ key: "control", text: `控場打到${victims.join("、")}。技能頁寫著：${controlQuote}。保護位不能禁。` });
+    }
+    let strip = 0;
+    if ((barrierNames.length || attackNames.length) && storedKit(row.hero).strip) {
+      const parts = [];
+      if (barrierNames.length) parts.push(`${barrierNames.join("、")}的防護罩`);
+      if (attackNames.length) parts.push(`${attackNames.join("、")}的攻擊力增加`);
+      strip = /解除(?:全體敵人的)?所有強化/.test(text) ? 2 : 1;
+      lines.push({ key: "strip", text: `解除強化，打到${parts.join("、")}。` });
+    }
+    if (!lines.length) continue;
+    answered.push({
+      ...row,
+      lines,
+      answers: lines.map((item) => item.text),
+      strip,
+      keys: lines.map((item) => item.key),
+    });
   }
-  answered.sort((left, right) => right.answers.length - left.answers.length || left.order - right.order);
-  const shown = answered.slice(0, 3);
+  const weight = (row) => row.lines.length * 10 + row.strip;
+  const best = answered.reduce((max, row) => Math.max(max, weight(row)), 0);
+  const winners = answered.filter((row) => weight(row) === best);
+  const rest = answered.filter((row) => weight(row) < best).sort((left, right) => weight(right) - weight(left));
+  const tie = winners.length > 1;
+  if (!tie && winners.length === 1) {
+    const rival = rest[0];
+    const extra = rival
+      ? winners[0].keys.filter((key) => !rival.keys.includes(key))
+      : winners[0].keys;
+    const more = extra.map((key) => lineLabel[key]).filter(Boolean);
+    if (more.length) winners[0].answers.push(`比其他人多改了${more.join("、")}。`);
+    else if (rival && winners[0].strip > rival.strip) winners[0].answers.push("比只解除 1 個強化的人多清掉這一條。");
+  }
+  const shown = winners;
   const read = [
-    "【資料】第 5 選看這盤已上場的人、技能、保護位和還能被禁的人，不用選用率。",
+    "【資料】第 5 選同時看還能被禁的輸出、開場、連攜、控場、速度。速度只在有匯入時比較。保護位不能禁。解除強化要跟這些一起比，不會只因為頁上有防護罩或攻擊力增加就進名單。沒有機制寫不確定，不用選用率補。",
     `對方已上場：${foes.map((row) => row.hero.nameZh).join("、") || "沒有"}。${foeProtect ? `保護位是${foeProtect.nameZh}，不能禁。` : ""}`,
     `我方已上場：${allies.map((row) => row.hero.nameZh).join("、") || "沒有"}。${allyProtect ? `保護位是${allyProtect.nameZh}，不能禁。` : ""}${gap ? `還能被禁的輸出是${gapName}。` : ""}`,
     reviveNames.length ? `${reviveNames.join("、")}技能頁有復活。` : "",
     barrierNames.length ? `${barrierNames.join("、")}技能頁有防護罩。` : "",
     attackNames.length ? `${attackNames.join("、")}技能頁有攻擊力增加。` : "",
-    foeProtect && /解除[^。]{0,12}弱化/.test(skillBlob(foeProtect)) ? `${foeProtect.nameZh}會解除弱化，最後一選不靠再疊控場。` : "",
+    teamCleanse ? `${cleanseNames.join("、")}會解除弱化，控場這條不計。` : "",
   ].filter(Boolean).join("");
-  const missing = !gate.geared
-    ? "雪花不在有配裝的名單裡。"
-    : !gate.skills
-      ? "雪花沒有技能。"
-      : "";
   return {
     shown,
     read,
+    tie,
     gapName,
-    stay: gap?.hero || null,
-    next: shown.find((row) => isCarry(row.hero))?.hero || null,
-    missing: shown.some((row) => row.id === "setsuka") ? "" : missing,
-    invalidCarry: gap && !shown.length ? { name: gapName } : null,
+    stay: tie ? null : (gap?.hero || null),
+    next: tie ? null : (shown.find((row) => isCarry(row.hero))?.hero || null),
+    missing: "",
+    invalidCarry: !shown.length ? { name: gapName } : null,
   };
 }
 
@@ -4810,7 +4866,8 @@ function buildHandReport(ctx) {
   const conclusion = [];
   if (enemyTurn) conclusion.push("先點對方的格子。下面是對方選完後的準備。");
   if (!list.length) conclusion.push("沒有收到候選名單，不編排名。");
-  else if (fifth?.invalidCarry) conclusion.push(`不確定。第 5 選沒有對得上這盤的機制。還能被禁的輸出只剩${fifth.gapName}。${onBoard}`);
+  else if (fifth?.tie) conclusion.push(`不確定。${shown.map((row) => screenName(catalog, row.id)).join("、")}改的戰局一樣多，不依選用率分高下。${onBoard}`);
+  else if (fifth?.invalidCarry) conclusion.push(`不確定。第 5 選沒有對得上這盤的機制。${fifth.gapName ? `還能被禁的輸出只剩${fifth.gapName}。` : ""}${onBoard}`);
   else if (fifth && pick) conclusion.push(`推薦${screenName(catalog, pick.id)}。${pick.answers?.[0] || ""}不是因為選用率。${onBoard}`);
   else if (pick) conclusion.push(`推薦${includesProtected ? "保護位" : ""}：${screenName(catalog, pick.id)}。勝率排名 ${rankLabel(list, "win", pick.id)}，選用率排名 ${rankLabel(list, "pick", pick.id)}。${onBoard}`);
   else conclusion.push(`推薦：不確定。${onBoard}`);
@@ -4880,12 +4937,14 @@ function buildHandReport(ctx) {
   if (fifth) {
     lines.push(fifth.read);
     if (!shown.length) {
-      lines.push(`不確定。沒有技能頁對得上這盤。不拿開場或控場充數。${fifth.missing}不換成別的名字。`);
+      lines.push("不確定。沒有技能頁對得上這盤。不拿開場或控場充數。不用選用率補。");
+    } else if (fifth.tie) {
+      lines.push(`不確定。${shown.map((row) => screenName(catalog, row.id)).join("、")}改的戰局一樣多，不依選用率分高下。${(shown[0].answers || []).join("")}`);
     } else {
       for (const [index, row] of shown.entries()) {
         lines.push(`${index + 1}. ${screenName(catalog, row.id)}。【推論】${(row.answers || []).join("")}不是因為選用率。`);
       }
-      if (shown.length < 3) lines.push("其餘不確定。沒有別的機制對上這盤，不拿開場或控場充數。");
+      if (shown.length < 3) lines.push("其餘不確定。沒有人多改另一條，不用選用率補。");
       if (fifth.next && fifth.stay) {
         lines.push("【戰鬥推演】");
         lines.push(`${fifth.gapName}留下：`);
@@ -4969,7 +5028,7 @@ function buildHandReport(ctx) {
         ? `勝率排名 ${rankLabel(list, "win", pick.id)}，選用率排名 ${rankLabel(list, "pick", pick.id)}。`
         : (slowNotes.length ? "活不過已上場的開場，這一手不推。" : "沒有落在前 50% 的人。");
   const visible = state?.mode === "quick" ? keepQuick(lines) : lines;
-  return { lines: visible, ids, face, why, invalidCarry: fifth?.invalidCarry || null };
+  return { lines: visible, ids, face, why, invalidCarry: fifth?.invalidCarry || null, tie: Boolean(fifth?.tie) };
 }
 
 const OPPONENT_RULE = "對手的技能、專武、神器按頁上最大強化判斷，神器取使用率最高的一種。沒有使用率或沒有效果文字的不編。陣行沒有使用率就不編。我方用 JSON 的實際練度。";
@@ -5126,9 +5185,11 @@ export function guidedDraft(catalog, roster, state = {}, options = {}) {
       kind: "pick",
       title: report.invalidCarry
         ? "建議無效"
-        : names.length
-          ? `這一手選 ${seat.left} 名。推薦 ${names.join("、")}`
-          : (ranked.length ? `這一手選 ${seat.left} 名。` : "帳號裡沒有有配裝的角色可選。"),
+        : report.tie
+          ? `這一手選 ${seat.left} 名。不確定。${names.join("、")}改的戰局一樣多`
+          : names.length
+            ? `這一手選 ${seat.left} 名。推薦 ${names.join("、")}`
+            : (ranked.length ? `這一手選 ${seat.left} 名。` : "帳號裡沒有有配裝的角色可選。"),
       detail: FIRST_RULE,
       ids: report.ids,
       plans,
