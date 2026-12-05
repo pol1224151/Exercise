@@ -904,6 +904,42 @@ assert.equal(quick.reason.summary.includes("【對手建模】"), false);
 assert.equal(quick.reason.summary.includes("【對手劇本】"), false);
 assert.equal(rnlQuick.action.ids[0], "belian");
 
+const fifthRoster = parseRoster({
+  heroes: ["School Nurse Yulha", "Lady of the Scales", "Boss Arunka", "Haru", "Perfumer Byblis", "Eye of the Abyss Fumyr", "Zio", "Setsuka", "Ivana", "Destina"].map(bare),
+}, catalog);
+const fifthBoard = {
+  userFirst: true,
+  rule: "none",
+  prebansDone: true,
+  enemyPrebansDone: true,
+  prebans: ["cidd", "kise"],
+  enemyPrebans: ["belian", "harsetti"],
+  userPicks: ["school-nurse-yulha", "lady-of-the-scales", "boss-arunka", "haru"],
+  enemyPicks: ["estelle", "bunny-girl-mafia-yufine", "ivana", "arbiter-vildred"],
+};
+const fifthPick = guidedDraft(catalog, fifthRoster, fifthBoard, { trials: 1, rank: "champion" });
+assert.equal(fifthPick.action.ids[0], "setsuka");
+assert.equal(fifthPick.action.ids.includes("zio") && fifthPick.action.ids.every((id) => ["zio", "perfumer-byblis", "eye-of-the-abyss-fumyr"].includes(id)), false);
+assert.match(fifthPick.reason.summary, /沒有輸出職能/);
+assert.match(fifthPick.reason.summary, /深海之眼芙米爾是魔導士/);
+assert.match(fifthPick.reason.summary, /克制只寫了艾絲黛/);
+assert.match(fifthPick.reason.summary, /開場條和控場不能佔滿/);
+const stayText = fifthPick.reason.summary.split("小春留下：")[1].split("小春被禁：")[0];
+const bannedText = fifthPick.reason.summary.split("小春被禁：")[1].split("前瞻")[0];
+assert.ok((stayText.match(/若/g) || []).length <= 3);
+assert.ok((bannedText.match(/若/g) || []).length <= 3);
+assert.match(stayText, /貫穿70%的防禦力/);
+assert.match(bannedText, /迴避增加30%/);
+assert.equal(/0\.12|傷害倍率/.test(`${stayText}${bannedText}`), false);
+const noSetsuka = parseRoster({
+  heroes: ["School Nurse Yulha", "Lady of the Scales", "Boss Arunka", "Haru", "Perfumer Byblis", "Eye of the Abyss Fumyr", "Zio", "Ivana", "Destina"].map(bare),
+}, catalog);
+const invalidFifth = guidedDraft(catalog, noSetsuka, fifthBoard, { trials: 1, rank: "champion" });
+assert.equal(invalidFifth.action.title, "建議無效");
+assert.deepEqual(invalidFifth.action.ids, []);
+assert.match(invalidFifth.reason.summary, /雪花不在有配裝的名單裡/);
+assert.match(invalidFifth.reason.summary, /不換成別的名字/);
+
 const ranked = rankPickerHeroes([
   { id: "low", rarity: 5, code: "a" },
   { id: "high4", rarity: 4, code: "b" },
