@@ -4649,69 +4649,66 @@ function storedTurns(hero, limit = 3) {
   return turns;
 }
 
-function fifthPickCarry(catalog, roster, userPicks, enemyTurn, list, shown, hitsOf, enemyCodes) {
+function fifthPick(catalog, roster, userPicks, enemyPicks, enemyTurn, list) {
   if (enemyTurn || userPicks.length !== 4) return null;
+  const sideRows = (ids) => ids
+    .map((id, index) => ({ index, hero: catalogHero(catalog, id) }))
+    .filter((row) => row.hero);
+  const allies = sideRows(userPicks);
+  const foes = sideRows(enemyPicks);
+  const protect = (rows) => rows.find((row) => row.index === 2)?.hero || null;
+  const allyProtect = protect(allies);
+  const foeProtect = protect(foes);
   const bannable = bannableCarries(catalog, userPicks);
-  if (bannable.length !== 1) return null;
-  const gap = bannable[0];
-  const gapName = screenName(catalog, gap.id);
-  const carries = list.filter((row) => isCarry(row.hero));
-  const previous = shown.slice(0, 3);
-  const rateNotes = previous.map((row) => {
-    const role = ROLE_ZH[row.hero.role] || "職業不確定";
-    const bits = [`${row.hero.nameZh}是${role}`];
-    if (!isCarry(row.hero)) bits.push("沒有輸出職能");
-    if (storedKit(row.hero).control) bits.push("控場");
-    if (isOpenerBar(row.hero)) bits.push("開場條");
-    const counters = hitsOf(row, "克制", enemyCodes);
-    if (counters.length === 1) bits.push(`克制只寫了${counters[0].name}`);
-    else if (!counters.length) bits.push("克制分數頁上沒有，是依選用率排進來的");
-    return bits.join("，");
-  });
+  const gap = bannable.length === 1 ? bannable[0] : null;
+  const gapName = gap ? screenName(catalog, gap.id) : "";
+  const named = (test) => foes.filter((row) => test(skillBlob(row.hero))).map((row) => row.hero.nameZh);
+  const barrierNames = named((text) => /防護罩/.test(text));
+  const attackNames = named((text) => /攻擊力增加/.test(text));
+  const damageNames = named((text) => /傷害/.test(text));
+  const reviveNames = named((text) => /復活/.test(text));
   const gate = setsukaReady(catalog, roster);
-  if (!carries.length) {
-    const missing = !gate.geared
-      ? "雪花不在有配裝的名單裡。"
-      : !gate.skills
-        ? "雪花沒有技能。"
-        : "有配裝的名單裡沒有技能頁寫了傷害的輸出。";
-    return {
-      shown: [],
-      invalidCarry: { name: gapName },
-      rateNotes,
-      gapName,
-      stay: gap.hero,
-      next: null,
-      missing,
-    };
+  const order = new Map(gearedCards(catalog, roster).map((hero, index) => [canonicalId(hero.id), index]));
+  const answered = [];
+  for (const row of list) {
+    const text = skillBlob(row.hero);
+    if (!text || !isCarry(row.hero)) continue;
+    if (storedKit(row.hero).control || isOpenerBar(row.hero)) continue;
+    const answers = [];
+    if (gap) answers.push(`${gapName}被禁後仍能打。技能頁有傷害，禁掉${gapName}不會讓我方沒有輸出。`);
+    const buffParts = [];
+    if (barrierNames.length && storedKit(row.hero).strip) buffParts.push(`${barrierNames.join("、")}的防護罩`);
+    if (attackNames.length && storedKit(row.hero).strip) buffParts.push(`${attackNames.join("、")}的攻擊力增加`);
+    if (buffParts.length) answers.push(`解除強化，打到${buffParts.join("、")}。`);
+    const evade = text.match(/迴避增加\s*(\d+(?:\.\d+)?)%/);
+    if (evade && damageNames.length) answers.push(`迴避增加 ${evade[1]}%，${damageNames.join("、")}的傷害要先打過迴避。`);
+    if (!answers.length) continue;
+    answered.push({ ...row, answers, order: order.get(canonicalId(row.id)) ?? 9999 });
   }
-  const used = new Set();
-  const merged = [];
-  for (const row of [...carries, ...previous]) {
-    if (used.has(row.id)) continue;
-    used.add(row.id);
-    merged.push(row);
-  }
-  const nextShown = merged.slice(0, 3);
-  if (!nextShown.some((row) => isCarry(row.hero)) || nextShown.every((row) => !isCarry(row.hero) && (storedKit(row.hero).control || isOpenerBar(row.hero)))) {
-    return {
-      shown: [],
-      invalidCarry: { name: gapName },
-      rateNotes,
-      gapName,
-      stay: gap.hero,
-      next: null,
-      missing: !gate.skills ? "雪花沒有技能。" : "雪花不在有配裝的名單裡。",
-    };
-  }
+  answered.sort((left, right) => right.answers.length - left.answers.length || left.order - right.order);
+  const shown = answered.slice(0, 3);
+  const read = [
+    "【資料】第 5 選看這盤已上場的人、技能、保護位和還能被禁的人，不用選用率。",
+    `對方已上場：${foes.map((row) => row.hero.nameZh).join("、") || "沒有"}。${foeProtect ? `保護位是${foeProtect.nameZh}，不能禁。` : ""}`,
+    `我方已上場：${allies.map((row) => row.hero.nameZh).join("、") || "沒有"}。${allyProtect ? `保護位是${allyProtect.nameZh}，不能禁。` : ""}${gap ? `還能被禁的輸出是${gapName}。` : ""}`,
+    reviveNames.length ? `${reviveNames.join("、")}技能頁有復活。` : "",
+    barrierNames.length ? `${barrierNames.join("、")}技能頁有防護罩。` : "",
+    attackNames.length ? `${attackNames.join("、")}技能頁有攻擊力增加。` : "",
+    foeProtect && /解除[^。]{0,12}弱化/.test(skillBlob(foeProtect)) ? `${foeProtect.nameZh}會解除弱化，最後一選不靠再疊控場。` : "",
+  ].filter(Boolean).join("");
+  const missing = !gate.geared
+    ? "雪花不在有配裝的名單裡。"
+    : !gate.skills
+      ? "雪花沒有技能。"
+      : "";
   return {
-    shown: nextShown,
-    invalidCarry: null,
-    rateNotes,
+    shown,
+    read,
     gapName,
-    stay: gap.hero,
-    next: nextShown.find((row) => isCarry(row.hero))?.hero || null,
-    missing: gate.geared && gate.skills ? "" : (!gate.geared ? "雪花不在有配裝的名單裡。" : "雪花沒有技能。"),
+    stay: gap?.hero || null,
+    next: shown.find((row) => isCarry(row.hero))?.hero || null,
+    missing: shown.some((row) => row.id === "setsuka") ? "" : missing,
+    invalidCarry: gap && !shown.length ? { name: gapName } : null,
   };
 }
 
@@ -4791,7 +4788,7 @@ function buildHandReport(ctx) {
     } else rest.push(row);
   }
   let shown = [...ordered.filter((row) => row.protectedBecauseBan), ...blockers, ...rest].slice(0, 3);
-  const fifth = fifthPickCarry(catalog, roster, userPicks, enemyTurn, list, shown, hitsOf, enemyCodes);
+  const fifth = fifthPick(catalog, roster, userPicks, enemyPicks, enemyTurn, list);
   if (fifth) shown = fifth.shown;
   const ids = shown.map((row) => row.id);
   const lines = [];
@@ -4812,7 +4809,8 @@ function buildHandReport(ctx) {
   const conclusion = [];
   if (enemyTurn) conclusion.push("先點對方的格子。下面是對方選完後的準備。");
   if (!list.length) conclusion.push("沒有收到候選名單，不編排名。");
-  else if (fifth?.invalidCarry) conclusion.push(`建議無效。還能被禁的輸出只剩${fifth.gapName}。${onBoard}`);
+  else if (fifth?.invalidCarry) conclusion.push(`不確定。第 5 選沒有對得上這盤的機制。還能被禁的輸出只剩${fifth.gapName}。${onBoard}`);
+  else if (fifth && pick) conclusion.push(`推薦${screenName(catalog, pick.id)}。${pick.answers?.[0] || ""}不是因為選用率。${onBoard}`);
   else if (pick) conclusion.push(`推薦${includesProtected ? "保護位" : ""}：${screenName(catalog, pick.id)}。勝率排名 ${rankLabel(list, "win", pick.id)}，選用率排名 ${rankLabel(list, "pick", pick.id)}。${onBoard}`);
   else conclusion.push(`推薦：不確定。${onBoard}`);
   if (coverPick) {
@@ -4822,8 +4820,7 @@ function buildHandReport(ctx) {
   }
   if (stage === "early") conclusion.push("【推論】第 1、2 手只留熱門且穩定的，不選針對型。");
   else if (stage === "mid") conclusion.push("【推論】第 3、4 手以熱門為主，協同只作推論。");
-  else if (fifth?.invalidCarry) conclusion.push(`【推論】建議無效。還能被禁的輸出只剩${fifth.gapName}，沒有可換上的輸出。`);
-  else if (fifth) conclusion.push(`【推論】還能被禁的輸出只剩${fifth.gapName}。最後一選要是${fifth.gapName}被禁後仍能打的輸出。開場條和控場不能佔滿這三名。`);
+  else if (fifth) conclusion.push("【推論】第 5 選是對策。先看已上場、保護位和還能被禁的人。不依選用率。");
   else conclusion.push("【推論】最後 1～2 手才精準針對。針對型要寫對手換陣容就失效。");
   if (flexible && foes.length) conclusion.push("【估計】對手只有 1～2 隻，只推流派，不硬猜具體角色。");
   conclusion.push(fifth && !fifth.invalidCarry
@@ -4875,19 +4872,35 @@ function buildHandReport(ctx) {
   }
   lines.push("【我方推薦 Top 3】");
   if (missed.length) lines.push(`【推論】${foes[foes.length - 1].nameZh}上場後，${missed.join("、")}沒有出現，拿掉。`);
-  if (!list.length) {
+  if (fifth) {
+    lines.push(fifth.read);
+    if (!shown.length) {
+      lines.push(`不確定。沒有技能頁對得上這盤。不拿開場或控場充數。${fifth.missing}不換成別的名字。`);
+    } else {
+      for (const [index, row] of shown.entries()) {
+        lines.push(`${index + 1}. ${screenName(catalog, row.id)}。【推論】${(row.answers || []).join("")}不是因為選用率。`);
+      }
+      if (shown.length < 3) lines.push("其餘不確定。沒有別的機制對上這盤，不拿開場或控場充數。");
+      if (fifth.next && fifth.stay) {
+        lines.push("【戰鬥推演】");
+        lines.push(`${fifth.gapName}留下：`);
+        const stayTurns = storedTurns(fifth.stay, 3);
+        if (!stayTurns.length) lines.push("沒有已存的數字，不編打法。");
+        for (const turn of stayTurns) lines.push(turn);
+        lines.push(`${fifth.gapName}被禁：`);
+        const nextTurns = storedTurns(fifth.next, 3);
+        if (!nextTurns.length) lines.push(`${fifth.next.nameZh}沒有已存的數字，這條打法不編。`);
+        for (const turn of nextTurns) lines.push(turn);
+      }
+    }
+  } else if (!list.length) {
     lines.push("沒有收到候選名單，不編排名。");
-  } else if (!shown.length && fifth?.invalidCarry) {
-    lines.push(`建議無效。還能被禁的輸出只剩${fifth.gapName}。最後一選要是${fifth.gapName}被禁後仍能打的輸出。${fifth.missing}不換成別的名字。`);
-    if (fifth.rateNotes.length) lines.push(`【資料】若只依選用率，前面是${fifth.rateNotes.join("。")}。`);
   } else if (!shown.length && slowNotes.length) {
     lines.push(`【資料】${slowNotes.join("、")}，低於${fastest ? fastest.hero.nameZh : "場上開場"}中位 ${bar}。活不過已上場的開場，這一手不推。`);
   } else if (!shown.length) {
     lines.push("候選名單裡沒有落在前 50%、又說得出理由的人。不另編排名。");
   } else {
     lines.push(`【資料】候選名單 ${list.length} 名，來自 e7rtabot，賽季 ${e7Rta.賽季}，勝率區間 ${e7Rta.勝率區間}。資料是全段位，不另存王者～傳說，也不標成只適用某一分段。排序用選用率、勝率、場數。該順位表現頁上沒有。`);
-    if (fifth?.rateNotes.length) lines.push(`【資料】若只依選用率，前面是${fifth.rateNotes.join("。")}。開場條和控場不能佔滿這三名。`);
-    if (fifth?.missing) lines.push(`【資料】${fifth.missing}不把雪花寫成這一手。`);
     for (const [index, row] of shown.entries()) {
       const counters = hitsOf(row, "克制", enemyCodes);
       const synergies = hitsOf(row, "協同", allyCodes);
@@ -4918,17 +4931,6 @@ function buildHandReport(ctx) {
       if (stage === "mid" && synergies.length) lines.push(`【推論】協同分數拿來補缺口，不改熱門排序。${synergies.map((hit) => `${hit.name} ${hit.score}`).join("、")}。`);
       if (counters.length) lines.push("【推論】名單上有克制分數。對手換陣容就失效。");
     }
-    if (fifth?.next) {
-      lines.push("【戰鬥推演】");
-      lines.push(`${fifth.gapName}留下：`);
-      const stayTurns = storedTurns(fifth.stay, 3);
-      if (!stayTurns.length) lines.push("沒有已存的數字，不編打法。");
-      for (const turn of stayTurns) lines.push(turn);
-      lines.push(`${fifth.gapName}被禁：`);
-      const nextTurns = storedTurns(fifth.next, 3);
-      if (!nextTurns.length) lines.push(`${fifth.next.nameZh}沒有已存的數字，這條打法不編。`);
-      for (const turn of nextTurns) lines.push(turn);
-    }
     lines.push(`前瞻：我選${screenName(catalog, pick.id)}之後，對手最好的回應是補我這格蓋不住的功能。下一手再補。`);
     if (slowNotes.length) lines.push(`【資料】${slowNotes.join("、")}，低於${fastest ? fastest.hero.nameZh : "場上開場"}中位 ${bar}。活不過已上場的開場，不進第 1、2 手。`);
     if (protectedChoice?.rejected && !protectedChoice.pick) lines.push(`【推論】${screenName(catalog, protectedChoice.rejected.id)}最終禁用率 ${rateText(protectedChoice.rejected.finalBan)}，但拿掉之後劇本還有別人接，不放保護位。`);
@@ -4950,10 +4952,12 @@ function buildHandReport(ctx) {
     }
   }
   if (roster?.unknown?.length) lines.push(`這些英文名對不上，請告訴我是誰：${roster.unknown.join("、")}。`);
-  lines.push("上面的機率是估計。排名用名單上的勝率與選用率。沒有寫進資料卡或專武的機制不推。");
+  lines.push(fifth
+    ? "第 5 選不用選用率。沒有寫進技能頁的機制不推。"
+    : "上面的機率是估計。排名用名單上的勝率與選用率。沒有寫進資料卡或專武的機制不推。");
   const face = conclusion.slice(0, 5).join("");
-  const why = fifth?.invalidCarry
-    ? "建議無效。"
+  const why = fifth
+    ? (pick?.answers?.[0] || "不確定。")
     : !list.length
       ? "沒有收到候選名單。"
       : pick

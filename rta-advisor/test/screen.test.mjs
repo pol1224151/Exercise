@@ -918,19 +918,31 @@ const fifthBoard = {
   enemyPicks: ["estelle", "bunny-girl-mafia-yufine", "ivana", "arbiter-vildred"],
 };
 const fifthPick = guidedDraft(catalog, fifthRoster, fifthBoard, { trials: 1, rank: "champion" });
-assert.equal(fifthPick.action.ids[0], "setsuka");
-assert.equal(fifthPick.action.ids.includes("zio") && fifthPick.action.ids.every((id) => ["zio", "perfumer-byblis", "eye-of-the-abyss-fumyr"].includes(id)), false);
-assert.match(fifthPick.reason.summary, /沒有輸出職能/);
-assert.match(fifthPick.reason.summary, /深海之眼芙米爾是魔導士/);
-assert.match(fifthPick.reason.summary, /克制只寫了艾絲黛/);
-assert.match(fifthPick.reason.summary, /開場條和控場不能佔滿/);
+assert.deepEqual(fifthPick.action.ids, ["setsuka"]);
+assert.equal(["zio", "perfumer-byblis", "eye-of-the-abyss-fumyr"].some((id) => fifthPick.action.ids.includes(id)), false);
+assert.match(fifthPick.reason.summary, /小春被禁後仍能打/);
+assert.match(fifthPick.reason.summary, /解除強化，打到艾絲黛的防護罩、兔女郎黑手黨優芬妮、執行官維德瑞的攻擊力增加/);
+assert.equal(fifthPick.reason.summary.includes("優芬妮的防護罩"), false);
+assert.match(fifthPick.reason.summary, /迴避增加 30%/);
+assert.match(fifthPick.reason.summary, /不是因為選用率/);
+assert.match(fifthPick.reason.summary, /保護位是伊凡娜，不能禁/);
+assert.match(fifthPick.reason.summary, /其餘不確定/);
+assert.equal(fifthPick.reason.summary.includes("選用率排名"), false);
+assert.equal(fifthPick.reason.summary.includes("依選用率排"), false);
 const stayText = fifthPick.reason.summary.split("小春留下：")[1].split("小春被禁：")[0];
-const bannedText = fifthPick.reason.summary.split("小春被禁：")[1].split("前瞻")[0];
+const bannedText = fifthPick.reason.summary.split("小春被禁：")[1].split("【")[0];
 assert.ok((stayText.match(/若/g) || []).length <= 3);
 assert.ok((bannedText.match(/若/g) || []).length <= 3);
 assert.match(stayText, /貫穿70%的防禦力/);
 assert.match(bannedText, /迴避增加30%/);
 assert.equal(/0\.12|傷害倍率/.test(`${stayText}${bannedText}`), false);
+const secondFifth = guidedDraft(catalog, fifthRoster, {
+  ...fifthBoard,
+  userFirst: false,
+  enemyPicks: [...fifthBoard.enemyPicks, "destina"],
+}, { trials: 1, rank: "champion" });
+assert.equal(secondFifth.action.ids[0], "setsuka");
+assert.match(secondFifth.reason.summary, /不是因為選用率/);
 const noSetsuka = parseRoster({
   heroes: ["School Nurse Yulha", "Lady of the Scales", "Boss Arunka", "Haru", "Perfumer Byblis", "Eye of the Abyss Fumyr", "Zio", "Ivana", "Destina"].map(bare),
 }, catalog);
