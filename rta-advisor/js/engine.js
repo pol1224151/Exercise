@@ -1276,6 +1276,17 @@ function simulateUnits(userUnits, enemyUnits, plan, rand, userFirst = true) {
       }
     }
   }
+  for (const side of ["user", "enemy"]) {
+    const group = units.filter((unit) => unit.side === side);
+    const rule = group[0]?.rule || "";
+    if (!group.length) continue;
+    if (rule === "support" || rule === "attack") {
+      if (!group[0].purse) group[0].purse = { value: 0 };
+      group[0].purse.value += 10;
+      log.push("戰鬥開始，支援：獲得 10 點靈魂。");
+    }
+    if (rule === "defense") log.push("戰鬥開始，防禦：2 回合內根據等級產生等比的防護罩。沒有印吸收量，不另編。");
+  }
   applyBattleStart(units, rand, log);
   let firstActor = null;
   let actions = 0;
@@ -1461,7 +1472,6 @@ function takeTurn(actor, units, plan, rand, log) {
     else if (!cannotCrit && (alwaysCrit || rand() < Math.min(100, actor.crit) / 100)) hitMult = Math.min(3.5, actor.cd / 100);
     if (relation === "advantage") hitMult *= 1.1;
     let damage = skillDamage(actor, target, skill, hitMult);
-    if (doBurn && (actor.rule === "attack" || actor.rule === "support")) damage *= 1.15;
     if (target.barrier > 0 && damage > 0) {
       const absorbed = Math.min(target.barrier, damage);
       target.barrier -= absorbed;
@@ -1523,7 +1533,7 @@ function applyEffects(skill, actor, target, allies, foes, units, doBurn, burnFx,
       if (effect.full) {
         for (const ally of allies) ally.hp = ally.maxHp;
       } else if (scaling) {
-        const gain = actor.hp * scaling * (actor.rule === "defense" ? 1.3 : 1) * (1 + (skill.enhanceHealingApplied || 0));
+        const gain = actor.hp * scaling * (1 + (skill.enhanceHealingApplied || 0));
         for (const ally of allies) ally.hp = Math.min(ally.maxHp, ally.hp + gain);
       }
     } else if (effect.kind === "crPush" && !crLocked) {
@@ -2071,6 +2081,25 @@ export function publicPickRate(code) {
   return typeof value === "number" ? value : null;
 }
 
+export function rankPickerHeroes(heroes, rateOf = (hero) => publicPickRate(hero?.code)) {
+  return (heroes || []).map((hero, index) => ({ hero, index })).sort((left, right) => {
+    const leftRate = rateOf(left.hero);
+    const rightRate = rateOf(right.hero);
+    const leftHas = typeof leftRate === "number";
+    const rightHas = typeof rightRate === "number";
+    if (leftHas !== rightHas) return leftHas ? -1 : 1;
+    if (leftHas && leftRate !== rightRate) return rightRate - leftRate;
+    const leftFive = left.hero?.rarity === 5 ? 0 : 1;
+    const rightFive = right.hero?.rarity === 5 ? 0 : 1;
+    if (leftFive !== rightFive) return leftFive - rightFive;
+    return left.index - right.index;
+  }).map((row) => row.hero);
+}
+
+export function enemyPrebanKeepsList(pickedCount, each) {
+  return pickedCount < each;
+}
+
 function sdHero(code) {
   return e7Sd.英雄?.[code] || null;
 }
@@ -2405,19 +2434,19 @@ function kitBlock(catalog, hero) {
 }
 
 const RULE_TEXT = {
-  support: "戰爭規則：支援。靈魂燃燒技能的傷害量增加 15%。",
-  attack: "戰爭規則：支援。靈魂燃燒技能的傷害量增加 15%。",
-  defense: "戰爭規則：防守。可提升回收量與防護強度 30%。",
-  resist: "戰爭規則：抵抗。效果抗性提升 50%。",
-  special: "戰爭規則：特別節目。閃避減少 30%。",
-  none: "戰爭規則：無規則。",
+  support: "戰爭規則：支援。戰鬥開始時，獲得 10 點靈魂。",
+  attack: "戰爭規則：支援。戰鬥開始時，獲得 10 點靈魂。",
+  defense: "戰爭規則：防禦。戰鬥開始時，在 2 回合內根據等級產生等比的防護罩。沒有印吸收量。",
+  resist: "戰爭規則：抵抗。效果抗性增加 50%。",
+  special: "戰爭規則：特殊。迴避減少 30%。",
+  none: "戰爭規則：無規則。沒有加成。",
 };
 
 function applyRuleText(text, rule) {
   if (rule !== "special") return text;
   return text.replace(/閃避增加 (\d+(?:\.\d+)?)%/g, (_, raw) => {
     const next = Math.max(0, Number(raw) - 30);
-    return `閃避增加 ${next}%（原本 ${raw}%，特別節目減少 30%）`;
+    return `閃避增加 ${next}%（原本 ${raw}%，特殊減少 30%）`;
   });
 }
 
@@ -3554,13 +3583,17 @@ const ROLE_ZH = { knight: "騎士", warrior: "戰士", assassin: "盜賊", mage:
 const ATTR_ZH = { fire: "火", ice: "寒氣", wind: "自然", light: "光", dark: "暗" };
 
 const RULE_IMPACT = {
-  support: "支援：靈魂燃燒技能的傷害量增加 15%。燒魂傷害提高，燃燒技能強的角色與魂量充足的配置更有價值。",
-  attack: "支援：靈魂燃燒技能的傷害量增加 15%。燒魂傷害提高，燃燒技能強的角色與魂量充足的配置更有價值。",
-  defense: "防禦：恢復量和防護罩效果量增加 30%。治療與護盾角色更強，持續回復的隊伍更難被消耗。",
-  resist: "抵抗：效果抗性增加 50%。控場與減益的成功率下降，依賴暈眩、封印、減益的角色價值降低。",
-  special: "特殊：迴避減少 30%。迴避變低，依賴迴避的角色與機制價值降低。",
-  none: "無規則：沒有額外效果。",
+  support: "支援：戰鬥開始時，獲得 10 點靈魂。開場就能燒魂的角色更早交得出來，依賴燒魂的配置更強。不再提高燒魂技能的傷害。",
+  attack: "支援：戰鬥開始時，獲得 10 點靈魂。開場就能燒魂的角色更早交得出來，依賴燒魂的配置更強。不再提高燒魂技能的傷害。",
+  defense: "防禦：戰鬥開始時，在 2 回合內根據等級產生等比的防護罩。開場多一層護盾，前兩回合比較耐打。沒有印吸收量，不另編吸收。",
+  resist: "抵抗：效果抗性增加 50%。控場與減益的成功率下降，依賴減益的角色價值降低。",
+  special: "特殊：迴避減少 30%。迴避變低，依賴迴避的角色價值降低。",
+  none: "無規則：沒有加成。",
 };
+
+export function ruleLine(rule) {
+  return RULE_IMPACT[rule] || "";
+}
 
 function ruleImpact(state) {
   return RULE_IMPACT[state?.rule] || RULE_IMPACT.none;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { GEAR_ASK, battleBrief, effectGapItems, fightFromRoster, guidedDraft as guidedDraftRaw, hasPublicDamage, heroCode, parseRoster, rosterReadLine, selectableHeroes, sourceBasis } from "../js/engine.js";
+import { GEAR_ASK, battleBrief, effectGapItems, enemyPrebanKeepsList, fightFromRoster, guidedDraft as guidedDraftRaw, hasPublicDamage, heroCode, matchesPicker, parseRoster, rankPickerHeroes, rosterReadLine, selectableHeroes, sourceBasis } from "../js/engine.js";
 
 function guidedDraft(catalog, roster, state = {}, options = {}) {
   if (state.rule && state.userFirst != null && state.prebansDone == null && !options.rawPreban) {
@@ -312,7 +312,7 @@ const ruled = battleBrief(catalog, roster, {
   enemyFight: heroIds.slice(4, 8),
 });
 assert.equal(ruled.reason.lines[0], "【局面確認】");
-assert.match(ruled.reason.summary, /無規則：沒有額外效果/);
+assert.match(ruled.reason.summary, /無規則：沒有加成/);
 assert.equal(ruled.reason.summary.includes("靈魂燃燒技能的傷害量增加 15%"), false);
 const plain = battleBrief(catalog, roster, {
   userFirst: true,
@@ -321,7 +321,7 @@ const plain = battleBrief(catalog, roster, {
   enemyFight: heroIds.slice(4, 8),
 });
 assert.equal(plain.reason.lines[0], "【局面確認】");
-assert.match(plain.reason.summary, /無規則：沒有額外效果/);
+assert.match(plain.reason.summary, /無規則：沒有加成/);
 assert.equal(plain.reason.summary.includes("靈魂燃燒技能造成的傷害提升 15%"), false);
 const aubeFight = battleBrief(catalog, roster, {
   userFirst: true,
@@ -330,7 +330,9 @@ const aubeFight = battleBrief(catalog, roster, {
   enemyFight: ["aube", "mercedes", "ras", "diene"],
 });
 assert.equal(aubeFight.ok, true, aubeFight.reason?.summary);
-assert.match(aubeFight.reason.summary, /可提升回收量與防護強度 30%/);
+assert.match(aubeFight.reason.summary, /等比的防護罩/);
+assert.match(aubeFight.reason.summary, /不另編吸收/);
+assert.equal(aubeFight.reason.summary.includes("恢復量和防護罩效果量增加 30%"), false);
 assert.match(aubeFight.reason.summary, /奧芙/);
 assert.equal(aubeFight.reason.summary.includes("速度分位"), false);
 assert.equal(beforeArtifacts(aubeFight.reason.summary).includes("使用率"), false);
@@ -660,7 +662,16 @@ assert.equal(prebanAsk.reason.summary.includes("每人預先禁用幾隻"), fals
 assert.equal(prebanAsk.action.ids.length, 2);
 const supportRule = guidedDraftRaw(catalog, roster, { userFirst: false, rule: "support" }, { rank: "champion" });
 assert.equal(supportRule.action.kind, "preban");
-assert.match(supportRule.reason.summary, /靈魂燃燒技能的傷害量增加 15%/);
+assert.match(supportRule.reason.summary, /獲得 10 點靈魂/);
+assert.match(supportRule.reason.summary, /依賴燒魂/);
+assert.equal(supportRule.reason.summary.includes("傷害量增加 15%"), false);
+const resistRule = guidedDraftRaw(catalog, roster, { userFirst: false, rule: "resist" }, { rank: "champion" });
+assert.match(resistRule.reason.summary, /效果抗性增加 50%/);
+assert.match(resistRule.reason.summary, /依賴減益/);
+const defenseRule = guidedDraftRaw(catalog, roster, { userFirst: false, rule: "defense" }, { rank: "champion" });
+assert.match(defenseRule.reason.summary, /防禦：/);
+assert.match(defenseRule.reason.summary, /等比的防護罩/);
+assert.equal(defenseRule.reason.summary.includes("防守"), false);
 assert.equal(supportRule.reason.summary.includes("效果文字"), false);
 const belowPreban = guidedDraftRaw(catalog, roster, { userFirst: false, rule: "none" }, { rank: "below" });
 assert.equal(belowPreban.action.kind, "preban");
@@ -892,5 +903,49 @@ assert.match(quick.reason.summary, /【信心度與需要補充】/);
 assert.equal(quick.reason.summary.includes("【對手建模】"), false);
 assert.equal(quick.reason.summary.includes("【對手劇本】"), false);
 assert.equal(rnlQuick.action.ids[0], "belian");
+
+const ranked = rankPickerHeroes([
+  { id: "low", rarity: 5, code: "a" },
+  { id: "high4", rarity: 4, code: "b" },
+  { id: "high5", rarity: 5, code: "c" },
+  { id: "tie5b", rarity: 5, code: "f" },
+  { id: "none", rarity: 5, code: "d" },
+  { id: "none4", rarity: 4, code: "e" },
+], (hero) => ({ a: 0.01, b: 0.05, c: 0.05, f: 0.05 }[hero.code] ?? null));
+assert.deepEqual(ranked.map((hero) => hero.id), ["high5", "tie5b", "high4", "low", "none", "none4"]);
+const pool = [
+  { id: "fire-knight", attribute: "fire", role: "knight" },
+  { id: "fire-mage", attribute: "fire", role: "mage" },
+  { id: "ice-knight", attribute: "ice", role: "knight" },
+];
+assert.deepEqual(pool.filter((hero) => matchesPicker(hero, { elements: ["fire"], roles: ["knight"] })).map((hero) => hero.id), ["fire-knight"]);
+assert.deepEqual(pool.filter((hero) => matchesPicker(hero, { elements: ["fire", "ice"], roles: ["knight"] })).map((hero) => hero.id), ["fire-knight", "ice-knight"]);
+assert.equal(enemyPrebanKeepsList(1, 2), true);
+assert.equal(enemyPrebanKeepsList(2, 2), false);
+assert.equal(enemyPrebanKeepsList(1, 1), false);
+const uiSource = readFileSync(new URL("../js/ui.js", import.meta.url), "utf8");
+const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+const engineSource = readFileSync(new URL("../js/engine.js", import.meta.url), "utf8");
+assert.match(uiSource, /enemyPrebanKeepsList/);
+assert.match(uiSource, /名單留著，直接點下一名/);
+assert.match(page, /id="slotFilters"/);
+assert.match(page, /開戰規則於優勝者級別以上的配對套用/);
+assert.match(page, /data-rule="defense">防禦/);
+assert.equal(engineSource.includes("damage *= 1.15"), false);
+assert.equal(engineSource.includes('rule === "defense" ? 1.3'), false);
+const soulStart = fightFromRoster({
+  userFight: ["arbiter-vildred", "belian", "estelle", "harsetti"],
+  enemyFight: ["aubade-ludwig", "mercedes", "ras", "diene"],
+  userFirst: true,
+  rule: "support",
+}, roster, catalog, { order: ["S1"], burn: false }, "max", () => 0.5);
+assert.match(soulStart.log.join("\n"), /戰鬥開始，支援：獲得 10 點靈魂/);
+const barrierStart = fightFromRoster({
+  userFight: ["arbiter-vildred", "belian", "estelle", "harsetti"],
+  enemyFight: ["aubade-ludwig", "mercedes", "ras", "diene"],
+  userFirst: true,
+  rule: "defense",
+}, roster, catalog, { order: ["S1"], burn: false }, "max", () => 0.5);
+assert.match(barrierStart.log.join("\n"), /沒有印吸收量，不另編/);
 
 console.log("screen tests passed", { next: firstMove.action.title, brief: brief.action.title, knights: knights.picks, buffers: buffers.picks });

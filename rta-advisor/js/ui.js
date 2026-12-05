@@ -1,4 +1,4 @@
-import { GEAR_ASK, battleBrief, buildGearReport, clearAccount, counterEdges, effectGapItems, guidedDraft, loadAccount, loadEffectNotes, matchesPicker, parseRoster, publicPickRate, readAccountText, rosterReadLine, saveAccount, saveEffectNotes, selectableHeroes, sourceBasis } from "./engine.js";
+import { GEAR_ASK, battleBrief, buildGearReport, clearAccount, counterEdges, effectGapItems, enemyPrebanKeepsList, guidedDraft, loadAccount, loadEffectNotes, matchesPicker, parseRoster, rankPickerHeroes, readAccountText, rosterReadLine, ruleLine, saveAccount, saveEffectNotes, selectableHeroes, sourceBasis } from "./engine.js";
 import { draftType, loadMatches, matchIdentity, rateForType, recordResult, saveMatches } from "./records.js";
 
 const $ = (id) => document.getElementById(id);
@@ -386,7 +386,7 @@ function paintRule() {
     button.classList.toggle("primary", button.dataset.rule === manual.rule);
   }
   const node = $("ruleText");
-  if (node) node.textContent = manual.rule ? "" : "先選戰爭規則，再點先後手。";
+  if (node) node.textContent = manual.rule ? ruleLine(manual.rule) : "先選戰爭規則，再點先後手。";
   $("modeQuick")?.classList.toggle("primary", manual.mode !== "deep");
   $("modeDeep")?.classList.toggle("primary", manual.mode === "deep");
 }
@@ -595,7 +595,7 @@ function openSlotChoices() {
   paintBoard();
   $("draftStatus").textContent = slot.kind === "user"
     ? "有配裝的角色點一下就填進這一格。再點這一格可以換。已經選上和預禁過的不會出現。"
-    : "打名字就列出符合的頭像，點一下填進這一格。沒輸入時，選用率高的在最上面。已經選上和預禁過的不會出現。";
+    : "打名字就列出符合的頭像。可同時勾屬性和職業。先依選用率，選用率相同再把五星放前面。已經選上和預禁過的不會出現。";
 }
 
 function fillSlotChoices(query = "") {
@@ -605,14 +605,19 @@ function fillSlotChoices(query = "") {
   list.replaceChildren();
   const needle = query.trim().toLowerCase();
   const taken = draftTaken();
+  const filters = $("slotFilters");
+  if (filters) filters.hidden = slot.kind !== "enemy";
   let heroes = selectableHeroes(catalog).filter((hero) => !taken.has(hero.id));
   if (slot.kind === "user") {
     const geared = new Set((roster?.heroes || []).filter((hero) => hero.geared).map((hero) => hero.id));
     heroes = heroes.filter((hero) => geared.has(hero.id));
-    heroes.sort((left, right) => left.nameZh.localeCompare(right.nameZh, "zh-Hant"));
   } else {
-    heroes.sort((left, right) => (publicPickRate(right.code) ?? -1) - (publicPickRate(left.code) ?? -1) || left.nameZh.localeCompare(right.nameZh, "zh-Hant"));
+    heroes = heroes.filter((hero) => matchesPicker(hero, {
+      elements: slotChoice("element"),
+      roles: slotChoice("role"),
+    }));
   }
+  heroes = rankPickerHeroes(heroes);
   for (const hero of heroes) {
     const labels = [hero.nameZh, hero.name, hero.id, ...(hero.aliases || [])].map((label) => String(label || "").toLowerCase());
     if (needle && !labels.some((label) => label.includes(needle))) continue;
@@ -714,6 +719,10 @@ function pickerChoice(name) {
   return [...document.querySelectorAll(`#pickerFilters [data-${name}][aria-pressed="true"]`)].map((button) => button.dataset[name]);
 }
 
+function slotChoice(name) {
+  return [...document.querySelectorAll(`#slotFilters [data-${name}][aria-pressed="true"]`)].map((button) => button.dataset[name]);
+}
+
 function fillPicker(query = "") {
   const needle = query.trim();
   const list = $("pickerList");
@@ -723,7 +732,7 @@ function fillPicker(query = "") {
     elements: pickerChoice("element"),
     roles: pickerChoice("role"),
   };
-  let heroes = selectableHeroes(catalog).sort((left, right) => left.nameZh.localeCompare(right.nameZh, "zh-Hant"));
+  let heroes = rankPickerHeroes(selectableHeroes(catalog));
   if (pickerIds) {
     const allow = new Set(pickerIds);
     heroes = heroes.filter((hero) => allow.has(hero.id));
@@ -759,10 +768,25 @@ function fillPicker(query = "") {
 
 function chooseFace(heroId) {
   const slot = pendingSlot;
-  $("picker").close();
-  pendingSlot = null;
-  pickerIds = null;
-  if (slot) applyDraftChoice(slot, heroId);
+  if (!slot) return;
+  const each = prebanEachNow();
+  const keep = slot.kind === "enemy-preban" && enemyPrebanKeepsList(manual.enemyPrebans.length + 1, each);
+  const query = $("pickerSearch")?.value || "";
+  applyDraftChoice(slot, heroId);
+  const stored = keep && manual.enemyPrebans.includes(heroId) && manual.enemyPrebans.length < each;
+  if (!stored) {
+    $("picker").close();
+    pendingSlot = null;
+    pickerIds = null;
+    return;
+  }
+  pendingSlot = { kind: "enemy-preban" };
+  const heading = $("picker").querySelector("h2");
+  if (heading) heading.textContent = `對方預禁第 ${manual.enemyPrebans.length + 1} 名`;
+  if ($("pickerSearch")) $("pickerSearch").value = query;
+  fillPicker(query);
+  $("draftStatus").textContent = "名單留著，直接點下一名。已選和預禁的不會出現。";
+  $("pickerSearch")?.focus();
 }
 
 function applyDraftChoice(slot, heroId) {
@@ -1027,10 +1051,11 @@ $("closePicker").addEventListener("click", () => {
 });
 $("pickerSearch").addEventListener("input", (event) => fillPicker(event.target.value));
 $("slotSearch").addEventListener("input", (event) => fillSlotChoices(event.target.value));
-for (const button of document.querySelectorAll("#pickerFilters button")) {
+for (const button of document.querySelectorAll("#pickerFilters button, #slotFilters button")) {
   button.addEventListener("click", () => {
     button.setAttribute("aria-pressed", button.getAttribute("aria-pressed") === "true" ? "false" : "true");
-    fillPicker($("pickerSearch").value);
+    if (button.closest("#slotFilters")) fillSlotChoices($("slotSearch")?.value || "");
+    else fillPicker($("pickerSearch").value);
   });
 }
 for (const button of document.querySelectorAll("#ruleRow button")) {
