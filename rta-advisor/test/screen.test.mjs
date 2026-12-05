@@ -113,7 +113,7 @@ const brief = battleBrief(catalog, roster, {
 assert.equal(brief.ok, true, brief.reason?.summary);
 assert.match(brief.reason.summary, /先打|先動/);
 assert.match(brief.reason.summary, /開大/);
-assert.match(brief.reason.summary, /先殺|增益|減益|開大給/);
+assert.match(brief.reason.summary, /擊殺順序/);
 assert.equal(brief.reason.summary.includes("不指定先殺"), false);
 assert.equal(brief.reason.summary.includes("擦傷"), false);
 assert.equal(brief.reason.summary.includes("cannotCrit"), false);
@@ -260,12 +260,10 @@ const specterBrief = battleBrief(catalog, roster, {
   enemyFight: ["sea-phantom-politis", "mercedes", "ras", "diene"],
 });
 assert.equal(specterBrief.ok, true, specterBrief.reason?.summary);
-const specterAt = specterBrief.reason.summary.indexOf("海上幽靈佛里蒂絲");
-const specterEnd = specterBrief.reason.summary.indexOf("玫勒賽德絲", specterAt);
-const specterSlice = specterBrief.reason.summary.slice(specterAt, specterEnd);
-assert.match(specterSlice, /隱身/);
-assert.match(specterSlice, /資源減少 50%/);
-assert.equal(specterSlice.includes("使用率"), false);
+const specterLine = specterBrief.reason.lines.find((row) => row.startsWith("【資料】海上幽靈佛里蒂絲：")) || "";
+assert.match(specterLine, /隱身/);
+assert.match(specterLine, /資源獲得量減少50%/);
+assert.equal(specterLine.includes("使用率"), false);
 
 const warfare = battleBrief(catalog, roster, {
   userFirst: false,
@@ -274,7 +272,7 @@ const warfare = battleBrief(catalog, roster, {
 });
 assert.equal(warfare.ok, true, warfare.reason?.summary);
 for (const name of ["諾托斯", "赫卡特", "梅鈴", "黑暗的科爾布思"]) {
-  assert.match(warfare.reason.summary, new RegExp(`${name}[\\s\\S]{0,80}開場大招可用`));
+  assert.match(warfare.reason.summary, new RegExp(`${name}[\\s\\S]{0,80}冷卻時間增加到最多`));
 }
 const ranger = battleBrief(catalog, roster, {
   userFirst: true,
@@ -300,11 +298,52 @@ const light = fightFromRoster({
 }, roster, catalog, { order: ["S1"], burn: false }, "max", () => 0.8);
 assert.match(light.log.join("\n"), /引導之光 最大強化/);
 assert.match(light.log.join("\n"), /隱身 1 回合/);
-assert.match(yulhaBrief.reason.summary, /增益/);
+assert.match(yulhaBrief.reason.summary, /擊殺順序/);
 assert.match(yulhaBrief.reason.summary, /我方/);
 assert.match(yulhaBrief.reason.summary, /開大|先動|先打/);
 assert.equal(yulhaBrief.action.title.includes("對方"), false);
 assert.equal(yulhaBrief.reason.summary.includes("不指定先殺"), false);
+const chainFight = battleBrief(catalog, roster, {
+  userFirst: true,
+  rule: "none",
+  userFight: ["estelle", "belian", "harsetti", "school-nurse-yulha"],
+  enemyFight: ["perfumer-byblis", "notos", "arbiter-vildred", "genesis-ras"],
+});
+assert.equal(chainFight.ok, true, chainFight.reason?.summary);
+assert.match(chainFight.reason.summary, /擊殺順序：調香師維波里絲、諾托斯、起源拉斯、執行官維德瑞/);
+assert.match(chainFight.reason.summary, /防禦力減少」讓諾托斯、執行官維德瑞、起源拉斯/);
+assert.match(chainFight.reason.summary, /不另編分數/);
+assert.match(chainFight.reason.summary, /先打調香師維波里絲/);
+assert.match(chainFight.reason.summary, /比諾托斯優先/);
+assert.equal(chainFight.reason.summary.includes("不依血量硬猜"), false);
+assert.equal(chainFight.reason.summary.includes("大招打多名，我方優先處理"), false);
+const chainOrderAt = chainFight.reason.summary.indexOf("擊殺順序");
+const chainIfAt = chainFight.reason.summary.indexOf("\n若");
+assert.ok(chainIfAt > chainOrderAt);
+assert.ok(chainFight.reason.lines.filter((row) => row.startsWith("若")).length <= 3);
+const firstOpen = guidedDraft(catalog, roster, {
+  userFirst: true,
+  rule: "none",
+  userPicks: [],
+  enemyPicks: [],
+}, { trials: 1, rank: "champion" });
+assert.match(firstOpen.reason.summary, /先手第 1 手看 0 隻，要穩，不對單一人/);
+assert.equal(firstOpen.reason.summary.includes("冠軍以上"), false);
+const secondPair = guidedDraft(catalog, roster, {
+  userFirst: false,
+  rule: "none",
+  userPicks: [],
+  enemyPicks: ["mercedes"],
+}, { trials: 1, rank: "champion" });
+assert.match(secondPair.reason.summary, /後手第 1、2 手看對方第 1 人/);
+const firstMid = guidedDraft(catalog, roster, {
+  userFirst: true,
+  rule: "none",
+  userPicks: ["cidd"],
+  enemyPicks: ["mercedes", "ras"],
+}, { trials: 1, rank: "champion" });
+assert.match(firstMid.reason.summary, /先手第 2、3 手看對方 1、2 人/);
+assert.match(firstMid.reason.summary, /第 3 手是保護位/);
 const ruled = battleBrief(catalog, roster, {
   userFirst: true,
   rule: "none",

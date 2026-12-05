@@ -4443,12 +4443,13 @@ function handTitle(userFirst, userCount) {
 }
 
 function seeText(userFirst, userCount) {
-  if (!userFirst && userCount === 0) return "對手 #1";
-  if (!userFirst && userCount === 2) return "對手 #1～#3";
-  if (!userFirst && userCount === 4) return "對手全部 5 隻";
-  if (userFirst && userCount === 0) return "0 隻";
-  if (userFirst && userCount === 1) return "對手 #1、#2";
-  if (userFirst && userCount === 3) return "對手 #1～#4";
+  if (userFirst && userCount === 0) return "0 隻。要穩，不對單一人";
+  if (userFirst && userCount === 1) return "對方 1、2 人。第 3 手是保護位";
+  if (userFirst && userCount === 3) return "對方已上場的人";
+  if (userFirst && userCount === 4) return "對方已上場的人。第 5 手是對策，看雙方和還能被禁的人，不看選用率";
+  if (!userFirst && userCount === 0) return "對方第 1 人";
+  if (!userFirst && userCount === 2) return "對方 1 到 3 人。第 3 手是保護位";
+  if (!userFirst && userCount === 4) return "對方全部 5 人。第 5 手是對策，看雙方和還能被禁的人，不看選用率";
   return "目前場上這些人";
 }
 
@@ -4818,7 +4819,11 @@ function buildHandReport(ctx) {
       ? "【資料】對方第 4、5 選之前，最怕補上的種類不確定，不編名字。"
       : `【推論】對方第 4、5 選之前，最怕補上${fear.kinds.join("、")}。${fear.kinds.length < 2 ? "另一種不確定，不編名字。" : "我方第 3、4 選先擋這兩種。"}`);
   }
-  if (stage === "early") conclusion.push("【推論】第 1、2 手只留熱門且穩定的，不選針對型。");
+  if (!enemyTurn && userFirst && userPicks.length === 0) conclusion.push("【推論】先手第 1 手看 0 隻，要穩，不對單一人。");
+  else if (!enemyTurn && userFirst && userPicks.length === 1) conclusion.push("【推論】先手第 2、3 手看對方 1、2 人。第 3 手是保護位。");
+  else if (!enemyTurn && !userFirst && userPicks.length === 0) conclusion.push("【推論】後手第 1、2 手看對方第 1 人。只留熱門且穩定的，不對沒上場的人。");
+  else if (!enemyTurn && !userFirst && userPicks.length === 2) conclusion.push("【推論】後手第 3、4 手看對方 1 到 3 人。第 3 手是保護位。");
+  else if (stage === "early") conclusion.push("【推論】第 1、2 手只留熱門且穩定的，不選針對型。");
   else if (stage === "mid") conclusion.push("【推論】第 3、4 手以熱門為主，協同只作推論。");
   else if (fifth) conclusion.push("【推論】第 5 選是對策。先看已上場、保護位和還能被禁的人。不依選用率。");
   else conclusion.push("【推論】最後 1～2 手才精準針對。針對型要寫對手換陣容就失效。");
@@ -5154,6 +5159,165 @@ function storedHp(catalog, roster, id, side) {
   return typeof hp === "number" ? hp : null;
 }
 
+function pageChunks(hero) {
+  return (sdHero(hero?.code)?.技能 || [])
+    .flatMap((skill) => skill.效果 || [])
+    .flatMap((text) => String(text).split("。"))
+    .map((text) => text.trim())
+    .filter(Boolean);
+}
+
+function heroHasDamage(hero) {
+  return pageChunks(hero).some((chunk) => /傷害|貫穿/.test(chunk));
+}
+
+function threatOf(hero) {
+  const chunks = pageChunks(hero);
+  if (!chunks.length) return { known: false, rank: -1, quote: "" };
+  const find = (pattern) => chunks.find((chunk) => pattern.test(chunk)) || "";
+  if (find(/技能冷卻時間增加到最多/)) return { known: true, rank: 5, quote: find(/技能冷卻時間增加到最多/) };
+  if (find(/戰鬥開始時/)) return { known: true, rank: 4, quote: find(/戰鬥開始時/) };
+  if (find(/解除[^。]{0,16}弱化/)) return { known: true, rank: 3, quote: find(/解除[^。]{0,16}弱化/) };
+  if (find(/全體敵人|攻擊全體/)) return { known: true, rank: 2, quote: find(/全體敵人|攻擊全體/) };
+  if (find(/攻擊力增加|傷害|貫穿/)) return { known: true, rank: 1, quote: find(/攻擊力增加|傷害|貫穿/) };
+  return { known: true, rank: 0, quote: chunks[0] };
+}
+
+function enableLinks(heroes) {
+  const links = [];
+  for (const source of heroes) {
+    for (const chunk of pageChunks(source)) {
+      const selfOnly = /使自己/.test(chunk) && !/我軍|隊友/.test(chunk);
+      const others = heroes.filter((hero) => hero.id !== source.id);
+      if (!selfOnly && /防禦力減少/.test(chunk)) {
+        const targets = others.filter((hero) => heroHasDamage(hero));
+        if (targets.length) links.push({ source, targets, quote: chunk, what: "防禦力減少接到他們的傷害" });
+      }
+      if (!selfOnly && /攻擊力增加/.test(chunk) && /我軍|隊友/.test(chunk)) {
+        const targets = others.filter((hero) => heroHasDamage(hero));
+        if (targets.length) links.push({ source, targets, quote: chunk, what: "攻擊力增加接到他們的傷害" });
+      }
+      if (/夾攻/.test(chunk)) links.push({ source, targets: others, quote: chunk, what: "叫夾攻" });
+      if (/解除[^。]{0,16}弱化/.test(chunk) && /我軍|隊友/.test(chunk) && !/解除自己/.test(chunk)) {
+        if (others.length) links.push({ source, targets: others, quote: chunk, what: "解場讓他們的技能繼續成立" });
+      }
+      if (/有人使用靈魂燃燒/.test(chunk)) {
+        const burners = others.filter((hero) => pageChunks(hero).some((row) => /靈魂燃燒/.test(row) && !/有人使用靈魂燃燒/.test(row)));
+        if (!burners.length) links.push({ source: null, beneficiary: source, targets: [], quote: chunk, what: "燒魂啟動被動", uncertain: true });
+        for (const burner of burners) links.push({ source: burner, targets: [source], quote: chunk, what: "燒魂啟動被動" });
+      }
+    }
+  }
+  return links;
+}
+
+function enabledNames(hero, links) {
+  const names = [];
+  for (const link of links) {
+    if (link.source?.id !== hero.id) continue;
+    for (const target of link.targets) {
+      if (!names.includes(target.nameZh)) names.push(target.nameZh);
+    }
+  }
+  return names;
+}
+
+function linkQuote(hero, links) {
+  const link = links.find((row) => row.source?.id === hero.id && row.quote);
+  return link?.quote || "";
+}
+
+function synergyRead(heroes, links) {
+  const notes = [];
+  for (let left = 0; left < heroes.length; left += 1) {
+    for (let right = left + 1; right < heroes.length; right += 1) {
+      const score = listedSynergy(heroes[left].code, heroes[right].code);
+      if (typeof score !== "number") continue;
+      const link = links.find((row) => row.source && (
+        (row.source.id === heroes[left].id && row.targets.some((target) => target.id === heroes[right].id))
+        || (row.source.id === heroes[right].id && row.targets.some((target) => target.id === heroes[left].id))
+      ));
+      notes.push(link
+        ? `${heroes[left].nameZh}的協同頁列了${heroes[right].nameZh}，分數 ${score}。連攜是${link.what}：${link.quote}。`
+        : `${heroes[left].nameZh}的協同頁列了${heroes[right].nameZh}，分數 ${score}。技能頁看不出這個分數在做什麼，不確定。`);
+    }
+  }
+  return notes;
+}
+
+function killOrderLines(allies, enemies) {
+  const lines = [];
+  const allyNames = allies.map((hero) => hero.nameZh).filter(Boolean);
+  const enemyNames = enemies.map((hero) => hero.nameZh).filter(Boolean);
+  lines.push(`【資料】雙方還在場上。我方：${allyNames.join("、") || "沒有"}。對方：${enemyNames.join("、") || "沒有"}。`);
+  for (const hero of [...allies, ...enemies]) {
+    const chunks = pageChunks(hero);
+    if (!chunks.length) {
+      lines.push(`【資料】${hero.nameZh}沒有技能頁，這名不確定。`);
+      continue;
+    }
+    const matched = chunks.filter((chunk) => /戰鬥開始|冷卻時間增加到最多|防禦力減少|攻擊力增加|解除[^。]{0,12}弱化|夾攻|靈魂燃燒|全體敵人|攻擊全體|隱身|資源/.test(chunk));
+    const rank = (chunk) => {
+      if (/冷卻時間增加到最多/.test(chunk)) return 0;
+      if (/隱身|資源/.test(chunk)) return 1;
+      return 2;
+    };
+    const shown = matched.slice().sort((left, right) => rank(left) - rank(right)).slice(0, 3);
+    if (shown.length) lines.push(`【資料】${hero.nameZh}：${shown.join("。")}。`);
+  }
+  const links = enableLinks(enemies);
+  const synergy = synergyRead(enemies, links);
+  lines.push(synergy.length
+    ? `【資料】協同：${synergy.join("")}`
+    : "【資料】對方這幾名的協同頁沒有互相列為對象，不另編分數。");
+  const chainBits = [];
+  for (const hero of enemies) {
+    const names = enabledNames(hero, links);
+    const quote = linkQuote(hero, links);
+    if (names.length && quote) chainBits.push(`${hero.nameZh}的「${quote}」讓${names.join("、")}的輸出或技能成立。`);
+  }
+  const uncertain = links.filter((link) => link.uncertain).map((link) => `${link.beneficiary?.nameZh || "這名"}的技能頁寫著「${link.quote}」，場上沒有寫出是誰在燒魂，源頭不確定。`);
+  lines.push(chainBits.length
+    ? `【資料】連攜：${chainBits.join("")}`
+    : "【資料】連攜不確定。技能頁看不出誰讓誰的開場、大招或輸出成立，不編。");
+  for (const row of uncertain) lines.push(`【資料】${row}`);
+  const allyLinks = enableLinks(allies);
+  const allyChains = allies.flatMap((hero) => {
+    const names = enabledNames(hero, allyLinks);
+    const quote = linkQuote(hero, allyLinks);
+    return names.length && quote ? [`${hero.nameZh}的「${quote}」讓${names.join("、")}成立。`] : [];
+  });
+  lines.push(allyChains.length
+    ? `【資料】我方連攜：${allyChains.join("")}`
+    : "【資料】我方連攜不確定。技能頁看不出誰讓誰成立，不編。");
+  const ranked = enemies
+    .map((hero, index) => ({ hero, index, threat: threatOf(hero), helps: enabledNames(hero, links).length }))
+    .sort((left, right) => right.helps - left.helps || right.threat.rank - left.threat.rank || left.index - right.index);
+  const names = ranked.map((row) => row.hero.nameZh);
+  lines.push(`【推論】擊殺順序：${names.join("、")}。`);
+  ranked.forEach((row, index) => {
+    const next = ranked[index + 1];
+    const helped = enabledNames(row.hero, links);
+    const quote = linkQuote(row.hero, links) || row.threat.quote;
+    const step = index === 0 ? "先打" : (next ? "再打" : "最後打");
+    const because = [];
+    const helpers = [...new Set(links.filter((link) => link.source && link.targets.some((target) => target.id === row.hero.id)).map((link) => link.source.nameZh))];
+    if (!row.threat.known) because.push(`${row.hero.nameZh}沒有技能頁，不確定。`);
+    else if (helped.length && quote) because.push(`${row.hero.nameZh}讓${helped.join("、")}的輸出或技能成立。技能頁寫著：${quote}。`);
+    else if (helpers.length && quote) because.push(`${helpers.join("、")}讓${row.hero.nameZh}的輸出接得上，但${row.hero.nameZh}自己沒有讓別人的開場或輸出成立。技能頁寫著：${quote}。`);
+    else if (quote) because.push(`技能頁看不出誰讓${row.hero.nameZh}的開場或大招成立，不確定有沒有連攜。技能頁寫著：${quote}。`);
+    else because.push(`${row.hero.nameZh}的技能頁沒有寫出開場、解場或輸出，不確定。`);
+    if (next) {
+      const nextHelpsThis = links.some((link) => link.source?.id === next.hero.id && link.targets.some((target) => target.id === row.hero.id));
+      if (helped.includes(next.hero.nameZh) && !nextHelpsThis) because.push(`比${next.hero.nameZh}優先，因為先打這個源頭，${next.hero.nameZh}的傷害或技能才接不上。`);
+      else if (row.threat.rank > next.threat.rank && row.threat.quote) because.push(`比${next.hero.nameZh}優先，因為${row.hero.nameZh}的技能頁有「${row.threat.quote}」，${next.hero.nameZh}沒有同一種開場。`);
+      else because.push(`比${next.hero.nameZh}優先。${next.hero.nameZh}沒有讓${row.hero.nameZh}的開場或輸出成立。`);
+    }
+    lines.push(`${step}${row.hero.nameZh}。${because.join("")}`);
+  });
+  return { lines, first: ranked[0]?.hero?.nameZh || "" };
+}
+
 function battleTurnLines(catalog, roster, draft, byId, order) {
   const userFight = draft.userFight || [];
   const enemyFight = draft.enemyFight || [];
@@ -5175,13 +5339,12 @@ function battleTurnLines(catalog, roster, draft, byId, order) {
     .map((id) => ({ hero: byId[id], speed: medianOf(byId[id]) }))
     .filter((row) => row.hero && typeof row.speed === "number");
   const fastest = enemySpeeds.sort((left, right) => right.speed - left.speed)[0];
-  const lines = ["【資料】只推前 2～3 回合。沒有寫進行動條的拉條不編。"];
-  for (const id of enemyFight) {
-    lines.push(playAdvice(catalog, byId[id], draft.rule).replace("我方依血量集火", "沒有另寫開場，不依血量硬猜"));
-  }
-  if (fastest) lines.push(`【推論】擊殺優先打斷協同鏈，先處理${fastest.hero.nameZh}。依據是中位速度 ${fastest.speed}，不是血量。`);
-  else lines.push("【資料】對方開場速度不確定，不依血量猜先殺誰。");
-  lines.push(`【資料】前 3 個行動：${wave.join("、") || "速度不確定"}。第 4 動之後不編。`);
+  const kill = killOrderLines(userFight.map((id) => byId[id]).filter(Boolean), enemyFight.map((id) => byId[id]).filter(Boolean));
+  const lines = [
+    "【資料】只推前 2～3 回合。沒有寫進行動條的拉條不編。先看雙方技能頁的連攜，再寫擊殺順序。",
+    ...kill.lines,
+    `【資料】前 3 個行動：${wave.join("、") || "速度不確定"}。第 4 動之後不編。`,
+  ];
   if (order?.combo) lines.push(`【資料】${order.combo}`);
   for (const id of enemyFight) {
     const hero = byId[id];
@@ -5208,10 +5371,10 @@ function battleTurnLines(catalog, roster, draft, byId, order) {
   const branches = ["若魂夠，而且技能頁寫了可計算的燒魂效果，則燒，用來擊殺、打斷或保命。沒寫效果的不燒。"];
   if (ourBest != null && enemyBest != null && enemyBest > ourBest) branches.push("若對方開場比我方快，則先保我方輸出，不在第一回合硬換血。");
   else branches.push("若我方開場不比對方慢，則先打對方開場節點，打斷協同鏈。");
-  const stealth = enemyFight.some((id) => /隱身|guiding light/i.test(playAdvice(catalog, byId[id], draft.rule)));
-  const opener = enemyFight.some((id) => opensOnFullCooldown(byId[id]) != null);
-  if (branches.length < 3 && stealth) branches.push("若看到開場隱身，則改用範圍，不單點追。");
-  else if (branches.length < 3 && opener) branches.push("若對方開場大招可用，則先打這名，不讓大招進協同鏈。");
+  const stealth = enemyFight.some((id) => /隱身/.test(pageChunks(byId[id]).join("。")));
+  const ready = enemyFight.map((id) => byId[id]).find((hero) => hero && /技能冷卻時間增加到最多/.test(pageChunks(hero).join("。")));
+  if (branches.length < 3 && stealth) branches.push("若看到技能頁寫的開場隱身，則改用範圍，不單點追。");
+  else if (branches.length < 3 && ready) branches.push(`若${ready.nameZh}開場冷卻已滿，則接著打${ready.nameZh}。`);
   for (const branch of branches.slice(0, 3)) lines.push(branch);
   if (order?.ult) lines.push(`【資料】開大的成立條件：要能擊殺、打斷或保命。這一動${order.ult}`);
   const knownSpeeds = userFight.flatMap((id) => {
