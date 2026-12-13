@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>裝備副屬性分組</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="top">
+    <p class="eyebrow">第七史詩 · Fribbels 裝備匯出</p>
+    <h1>裝備副屬性分組</h1>
+    <p class="lede">把相同套裝、相同部位裡，副屬性種類重疊的裝備排在一起。只整理，不判斷好壞，也不建議留或賣。</p>
+  </header>
+
+  <div class="layout">
+    <form class="panel" id="controls" action="#" onsubmit="return false;">
+      <div class="dropzone" id="dropzone">
+        <label class="file-label" for="file">選擇 JSON 檔</label>
+        <input id="file" type="file" accept="application/json,.json">
+        <p class="hint">或把檔案拖到這裡。檔案只在這個分頁裡讀取，不會上傳。</p>
+        <p class="file-name" id="file-name"></p>
+        <button type="button" id="clear-file" hidden>清除檔案</button>
+      </div>
+
+      <fieldset>
+        <legend>至少重疊幾種</legend>
+        <p class="hint">兩件裝備扣除忽略種類後，副屬性種類的交集至少要有 N 種，才會進同一組。</p>
+        <div class="choices">
+          <label><input type="radio" name="n" value="2" checked> 2</label>
+          <label><input type="radio" name="n" value="3"> 3</label>
+          <label><input type="radio" name="n" value="4"> 4</label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>顯示範圍</legend>
+        <p class="hint">預設角色身上與包包一起比較。篩選只改變顯示，不會把裝備從檔案裡拿掉。</p>
+        <div class="choices column">
+          <label><input type="radio" name="location" value="all" checked> 全部</label>
+          <label><input type="radio" name="location" value="hero"> 只看角色身上</label>
+          <label><input type="radio" name="location" value="bag"> 只看包包</label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>套裝</legend>
+        <p class="hint">只分組並顯示有勾選的套裝。預設全部勾選。</p>
+        <div class="checks" id="set-list">
+          <p class="hint">選擇檔案後，會列出這份檔案裡的套裝。</p>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>部位</legend>
+        <p class="hint">只列出已勾選套裝裡有出現的部位。預設全部勾選。</p>
+        <div class="checks" id="slot-list">
+          <p class="hint">選擇檔案後，會列出那些套裝的部位。</p>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>忽略的副屬性</legend>
+        <p class="hint">被忽略的種類不計入重疊，也不當排序鍵。預設都不忽略。</p>
+        <div class="checks" id="ignore-list"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>必須同時有</legend>
+        <p class="hint">有勾選時，組內每一件都要有這些種類，而且該組的共同副屬性也要包含它們。</p>
+        <div class="checks" id="must-list"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>排序鍵順序</legend>
+        <p class="hint">由上到下，一次只比一種共同副屬性，數值高的在前。不會把不同種類加總。各組只使用自己的共同副屬性。</p>
+        <ol id="sort-list"></ol>
+      </fieldset>
+    </form>
+
+    <main class="output" id="output">
+      <div id="summary"></div>
+      <div id="results" aria-live="polite"></div>
+    </main>
+  </div>
+
+  <script src="./group.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
