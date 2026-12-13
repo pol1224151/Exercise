@@ -11,9 +11,14 @@
   const clearButton = document.querySelector('#clear-file');
   const ignoreList = document.querySelector('#ignore-list');
   const mustList = document.querySelector('#must-list');
+  const setList = document.querySelector('#set-list');
+  const slotList = document.querySelector('#slot-list');
   const sortList = document.querySelector('#sort-list');
   const results = document.querySelector('#results');
   const summary = document.querySelector('#summary');
+  let selectedSets = new Set();
+  let selectedSlots = new Set();
+  let seenSlots = new Set();
 
   function el(tag, attrs, children) {
     const node = document.createElement(tag);
@@ -87,7 +92,71 @@
       ignore: checkedValues('ignore'),
       mustInclude: checkedValues('must'),
       sortOrder: currentSortOrder(),
+      sets: Array.from(selectedSets),
+      slots: Array.from(selectedSlots),
     };
+  }
+
+  function gearCheck(name, item, checked, onChange) {
+    const input = el('input', { type: 'checkbox', name: name, value: item.id });
+    input.checked = checked;
+    input.addEventListener('change', function () { onChange(input.checked); });
+    return el('label', { class: 'check' }, [input, item.label]);
+  }
+
+  function resetGearFilters() {
+    selectedSets = new Set();
+    selectedSlots = new Set();
+    seenSlots = new Set();
+    setList.replaceChildren(el('p', { class: 'hint' }, '選擇檔案後，會列出這份檔案裡的套裝。'));
+    slotList.replaceChildren(el('p', { class: 'hint' }, '選擇檔案後，會列出已勾選套裝裡的部位。'));
+  }
+
+  function prepareGearFilters() {
+    const catalog = G.gearCatalog(pieces);
+    selectedSets = new Set(catalog.sets.map(function (item) { return item.id; }));
+    selectedSlots = new Set();
+    seenSlots = new Set();
+    paintSets();
+    paintSlots();
+  }
+
+  function paintSets() {
+    const catalog = G.gearCatalog(pieces);
+    setList.replaceChildren();
+    if (!catalog.sets.length) {
+      setList.append(el('p', { class: 'hint' }, '這份檔案沒有可辨識的套裝。'));
+      return;
+    }
+    catalog.sets.forEach(function (item) {
+      setList.append(gearCheck('set', item, selectedSets.has(item.id), function (checked) {
+        if (checked) selectedSets.add(item.id);
+        else selectedSets.delete(item.id);
+        paintSlots();
+        render();
+      }));
+    });
+  }
+
+  function paintSlots() {
+    const offered = G.gearCatalog(pieces, Array.from(selectedSets)).slots;
+    offered.forEach(function (item) {
+      if (seenSlots.has(item.id)) return;
+      seenSlots.add(item.id);
+      selectedSlots.add(item.id);
+    });
+    slotList.replaceChildren();
+    if (!offered.length) {
+      slotList.append(el('p', { class: 'hint' }, '已勾選的套裝裡沒有部位。'));
+      return;
+    }
+    offered.forEach(function (item) {
+      slotList.append(gearCheck('slot', item, selectedSlots.has(item.id), function (checked) {
+        if (checked) selectedSlots.add(item.id);
+        else selectedSlots.delete(item.id);
+        render();
+      }));
+    });
   }
 
   function checkedValues(name) {
@@ -120,12 +189,14 @@
         fileLabel = file.name;
         fileName.textContent = file.name;
         clearButton.hidden = false;
+        prepareGearFilters();
         render();
       } catch (error) {
         pieces = null;
         fileLabel = file.name;
         fileName.textContent = file.name;
         clearButton.hidden = false;
+        resetGearFilters();
         summary.replaceChildren();
         results.replaceChildren(el('p', { class: 'message error', role: 'alert' }, '這份檔案不是可讀的 JSON。'));
       }
@@ -343,6 +414,7 @@
     fileName.textContent = '';
     fileInput.value = '';
     clearButton.hidden = true;
+    resetGearFilters();
     render();
   });
 

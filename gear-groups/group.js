@@ -769,6 +769,8 @@ function looksLikeGear(value) {
     const sortOrder = requested.concat(STAT_ORDER.filter(function (type) {
       return requested.indexOf(type) === -1;
     }));
+    const sets = opts.sets == null ? null : uniqueIds(opts.sets);
+    const slots = opts.slots == null ? null : uniqueIds(opts.slots);
     return {
       n: n === 2 || n === 3 || n === 4 ? n : 2,
       ignore: ignore,
@@ -776,7 +778,48 @@ function looksLikeGear(value) {
       mustInclude: mustInclude,
       location: location,
       sortOrder: sortOrder,
+      setFilter: sets == null ? null : new Set(sets),
+      slotFilter: slots == null ? null : new Set(slots),
     };
+  }
+
+  function uniqueIds(list) {
+    const out = [];
+    const seen = new Set();
+    for (const item of list || []) {
+      if (item == null || item === '') continue;
+      const id = String(item);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      out.push(id);
+    }
+    return out;
+  }
+
+  function gearCatalog(pieces, checkedSets) {
+    const source = Array.isArray(pieces) ? pieces : [];
+    const setMap = new Map();
+    const slotMap = new Map();
+    const setFilter = checkedSets == null ? null : new Set(uniqueIds(checkedSets));
+    for (const piece of source) {
+      if (!piece.set || setMap.has(piece.set)) continue;
+      setMap.set(piece.set, { id: piece.set, label: piece.setLabel || piece.set });
+    }
+    for (const piece of source) {
+      if (!piece.set || !piece.slot) continue;
+      if (setFilter && !setFilter.has(piece.set)) continue;
+      if (slotMap.has(piece.slot)) continue;
+      slotMap.set(piece.slot, { id: piece.slot, label: piece.slotLabel || piece.slot });
+    }
+    const sets = Array.from(setMap.values()).sort(function (a, b) {
+      const rank = rankIn(SET_ORDER, a.id) - rankIn(SET_ORDER, b.id);
+      if (rank) return rank;
+      return String(a.label).localeCompare(String(b.label), 'zh-Hant');
+    });
+    const slots = Array.from(slotMap.values()).sort(function (a, b) {
+      return rankIn(SLOT_ORDER, a.id) - rankIn(SLOT_ORDER, b.id);
+    });
+    return { sets: sets, slots: slots };
   }
 
   function activeTypes(piece, ignoreSet) {
@@ -855,11 +898,18 @@ function looksLikeGear(value) {
     return true;
   }
 
+  function passesSelection(piece, opts) {
+    if (!passesLocation(piece, opts.location)) return false;
+    if (opts.setFilter && !opts.setFilter.has(piece.set)) return false;
+    if (opts.slotFilter && !opts.slotFilter.has(piece.slot)) return false;
+    return true;
+  }
+
   function groupGear(pieces, options) {
     const opts = normalizeOptions(options);
     const source = Array.isArray(pieces) ? pieces : [];
     const filtered = source.filter(function (piece) {
-      return passesLocation(piece, opts.location);
+      return passesSelection(piece, opts);
     });
 
     const incomplete = [];
@@ -980,6 +1030,7 @@ function looksLikeGear(value) {
     LOCATION_BAG: LOCATION_BAG,
     parseExport: parseExport,
     groupGear: groupGear,
+    gearCatalog: gearCatalog,
     normalizeStat: normalizeStat,
     normalizeSlot: normalizeSlot,
     normalizeSet: normalizeSet,

@@ -347,6 +347,42 @@ test('missing set, slot, or substats are listed at the end and not grouped', fun
   assert.ok(result.incomplete.every(function (piece) { return piece.incomplete; }));
 });
 
+test('only checked sets and slots are grouped and shown', function () {
+  const pieces = gear.parseExport(load('same-set-slot.json'));
+  const catalog = gear.gearCatalog(pieces);
+  assert.deepStrictEqual(catalog.sets.map(function (item) { return item.id; }), ['Speed', 'Attack']);
+  assert.deepStrictEqual(catalog.slots.map(function (item) { return item.id; }), ['Weapon', 'Helmet']);
+  assert.deepStrictEqual(gear.gearCatalog(pieces, ['Attack']).slots.map(function (item) { return item.id; }), ['Weapon']);
+  assert.deepStrictEqual(gear.gearCatalog(pieces, ['Speed']).slots.map(function (item) { return item.id; }), ['Weapon', 'Helmet']);
+  assert.deepStrictEqual(gear.gearCatalog(pieces, []).slots, []);
+
+  const speedWeapons = gear.groupGear(pieces, { n: 2, sets: ['Speed'], slots: ['Weapon'] });
+  assert.equal(speedWeapons.groups.length, 1);
+  assert.equal(speedWeapons.groups[0].set, 'Speed');
+  assert.equal(speedWeapons.groups[0].slot, 'Weapon');
+  assert.deepStrictEqual(collectIds(speedWeapons).sort(), ['spd-wep-a', 'spd-wep-b']);
+
+  const attackOnly = gear.groupGear(pieces, { n: 2, sets: ['Attack'], slots: ['Weapon', 'Helmet'] });
+  assert.equal(attackOnly.groups.length, 0);
+  assert.deepStrictEqual(ids(attackOnly.ungrouped), ['atk-wep']);
+  assert.equal(attackOnly.counts.parsed, pieces.length);
+
+  const none = gear.groupGear(pieces, { n: 2, sets: [], slots: [] });
+  assert.equal(none.counts.shown, 0);
+  assert.equal(none.groups.length, 0);
+
+  const split = gear.parseExport(load('enhance-split.json'));
+  const rings = gear.groupGear(split, { n: 2, sets: ['Immunity', 'Hit'], slots: ['Ring'] });
+  assert.deepStrictEqual(ids(rings.groups[0].pieces).sort(), ['plus15-a', 'plus15-b']);
+  assert.ok(!collectIds(rings).includes('level-as-enhance'));
+  assert.ok(!collectIds(rings).includes('missing-slot'));
+  assert.ok(!collectIds(rings).includes('missing-substats'));
+
+  const bag = gear.parseExport(load('ignore-and-location.json'));
+  const bagNecks = gear.groupGear(bag, { n: 2, sets: ['Rage'], slots: ['Necklace'], location: 'bag' });
+  assert.deepStrictEqual(collectIds(bagNecks).sort(), ['bag-a', 'bag-c', 'bag-low']);
+});
+
 test('page copy keeps the location filter and refuses scoring language', function () {
   const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
   const app = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
@@ -355,6 +391,10 @@ test('page copy keeps the location filter and refuses scoring language', functio
   assert.ok(html.includes('只看包包'));
   assert.ok(html.includes('全部'));
   assert.ok(html.includes('lang="zh-Hant"'));
+  assert.ok(html.includes('id="set-list"'));
+  assert.ok(html.includes('id="slot-list"'));
+  assert.ok(html.includes('>套裝</'));
+  assert.ok(html.includes('>部位</'));
   assert.ok(app.includes('角色身上'));
   assert.ok(app.includes('包包'));
   assert.ok(app.includes('已鎖定'));
