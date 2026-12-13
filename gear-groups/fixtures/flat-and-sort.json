@@ -1,0 +1,54 @@
+[
+  {
+    "id": "flat-only",
+    "set": "Health",
+    "slot": "Armor",
+    "enhance": 15,
+    "main": { "type": "Defense", "value": 310 },
+    "substats": [
+      { "type": "Attack", "value": 80 },
+      { "type": "Health", "value": 300 },
+      { "type": "Defense", "value": 40 },
+      { "type": "Speed", "value": 4 }
+    ]
+  },
+  {
+    "id": "percent-only",
+    "set": "Health",
+    "slot": "Armor",
+    "enhance": 15,
+    "main": { "type": "Defense", "value": 310 },
+    "substats": [
+      { "type": "AttackPercent", "value": 20 },
+      { "type": "HealthPercent", "value": 15 },
+      { "type": "DefensePercent", "value": 12 },
+      { "type": "Speed", "value": 8 }
+    ]
+  },
+  {
+    "id": "mix-low-speed",
+    "set": "Critical",
+    "slot": "Necklace",
+    "enhance": 15,
+    "main": { "type": "CriticalHitChancePercent", "value": 55 },
+    "substats": [
+      { "type": "AttackPercent", "value": 4 },
+      { "type": "HealthPercent", "value": 5 },
+      { "type": "Speed", "value": 8 },
+      { "type": "CriticalHitChancePercent", "value": 30 }
+    ]
+  },
+  {
+    "id": "mix-high-speed",
+    "set": "Critical",
+    "slot": "Necklace",
+    "enhance": 15,
+    "main": { "type": "CriticalHitChancePercent", "value": 55 },
+    "substats": [
+      { "type": "AttackPercent", "value": 4 },
+      { "type": "HealthPercent", "value": 5 },
+      { "type": "Speed", "value": 12 },
+      { "type": "CriticalHitChancePercent", "value": 4 }
+    ]
+  }
+]

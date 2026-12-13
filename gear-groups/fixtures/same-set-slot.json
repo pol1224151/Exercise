@@ -1,0 +1,70 @@
+[
+  {
+    "id": "spd-wep-a",
+    "set": "Speed",
+    "slot": "Weapon",
+    "enhance": 15,
+    "locked": false,
+    "main": { "type": "Attack", "value": 525 },
+    "substats": [
+      { "type": "Speed", "value": 12 },
+      { "type": "CriticalHitChancePercent", "value": 8 },
+      { "type": "CriticalHitDamagePercent", "value": 10 },
+      { "type": "AttackPercent", "value": 8 }
+    ]
+  },
+  {
+    "id": "spd-wep-b",
+    "set": "SpeedSet",
+    "slot": "weapon",
+    "enhance": 15,
+    "locked": true,
+    "hero": "Vildred",
+    "main": { "type": "Attack", "value": 500 },
+    "substats": [
+      { "type": "Speed", "value": 10 },
+      { "type": "CriticalHitChancePercent", "value": 6 },
+      { "type": "HealthPercent", "value": 8 },
+      { "type": "DefensePercent", "value": 8 }
+    ]
+  },
+  {
+    "id": "spd-helm-a",
+    "set": "Speed",
+    "slot": "Helmet",
+    "enhance": 15,
+    "mainStat": { "stat": "Health", "value": 2835 },
+    "substats": [
+      { "stat": "Speed", "value": 9 },
+      { "stat": "CriticalHitChancePercent", "value": 7 },
+      { "stat": "CriticalHitDamagePercent", "value": 14 },
+      { "stat": "AttackPercent", "value": 6 }
+    ]
+  },
+  {
+    "id": "spd-helm-b",
+    "set": "Speed",
+    "gear": "Helmet",
+    "enhance": 15,
+    "main": { "type": "Health", "value": 2700 },
+    "substats": [
+      { "type": "Speed", "value": 5 },
+      { "type": "CriticalHitChancePercent", "value": 4 },
+      { "type": "EffectivenessPercent", "value": 12 },
+      { "type": "EffectResistancePercent", "value": 8 }
+    ]
+  },
+  {
+    "id": "atk-wep",
+    "set": "Attack",
+    "slot": "Weapon",
+    "enhance": 15,
+    "main": { "type": "Attack", "value": 525 },
+    "substats": [
+      { "type": "Speed", "value": 12 },
+      { "type": "CriticalHitChancePercent", "value": 8 },
+      { "type": "CriticalHitDamagePercent", "value": 10 },
+      { "type": "AttackPercent", "value": 8 }
+    ]
+  }
+]

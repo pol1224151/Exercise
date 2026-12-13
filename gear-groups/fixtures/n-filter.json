@@ -1,0 +1,67 @@
+[
+  {
+    "id": "ring-a",
+    "set": "Speed",
+    "slot": "Ring",
+    "enhance": 15,
+    "main": { "type": "AttackPercent", "value": 65 },
+    "substats": [
+      { "type": "Speed", "value": 8 },
+      { "type": "CriticalHitChancePercent", "value": 8 },
+      { "type": "CriticalHitDamagePercent", "value": 10 },
+      { "type": "AttackPercent", "value": 8 }
+    ]
+  },
+  {
+    "id": "ring-b",
+    "set": "Speed",
+    "slot": "Ring",
+    "enhance": 15,
+    "main": { "type": "HealthPercent", "value": 65 },
+    "substats": [
+      { "type": "Speed", "value": 7 },
+      { "type": "CriticalHitChancePercent", "value": 6 },
+      { "type": "HealthPercent", "value": 8 },
+      { "type": "DefensePercent", "value": 8 }
+    ]
+  },
+  {
+    "id": "ring-c",
+    "set": "Speed",
+    "slot": "Ring",
+    "enhance": 15,
+    "main": { "type": "EffectivenessPercent", "value": 65 },
+    "substats": [
+      { "type": "Speed", "value": 6 },
+      { "type": "CriticalHitChancePercent", "value": 5 },
+      { "type": "EffectivenessPercent", "value": 10 },
+      { "type": "EffectResistancePercent", "value": 10 }
+    ]
+  },
+  {
+    "id": "boots-d",
+    "set": "Speed",
+    "slot": "Boots",
+    "enhance": 15,
+    "main": { "type": "AttackPercent", "value": 60 },
+    "substats": [
+      { "type": "Speed", "value": 4 },
+      { "type": "CriticalHitChancePercent", "value": 8 },
+      { "type": "CriticalHitDamagePercent", "value": 12 },
+      { "type": "AttackPercent", "value": 10 }
+    ]
+  },
+  {
+    "id": "boots-e",
+    "set": "Speed",
+    "slot": "Boots",
+    "enhance": 15,
+    "main": { "type": "HealthPercent", "value": 60 },
+    "substats": [
+      { "type": "Speed", "value": 3 },
+      { "type": "CriticalHitChancePercent", "value": 6 },
+      { "type": "CriticalHitDamagePercent", "value": 10 },
+      { "type": "HealthPercent", "value": 12 }
+    ]
+  }
+]

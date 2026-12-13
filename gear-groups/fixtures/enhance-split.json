@@ -1,0 +1,87 @@
+[
+  {
+    "id": "plus15-a",
+    "set": "Immunity",
+    "slot": "Ring",
+    "level": 85,
+    "enhance": 15,
+    "main": { "type": "EffectivenessPercent", "value": 65 },
+    "substats": [
+      { "type": "Speed", "value": 10 },
+      { "type": "CriticalHitChancePercent", "value": 8 },
+      { "type": "AttackPercent", "value": 8 },
+      { "type": "HealthPercent", "value": 8 }
+    ]
+  },
+  {
+    "id": "plus15-b",
+    "set": "Immunity",
+    "slot": "Ring",
+    "level": 88,
+    "enhance": 15,
+    "main": { "type": "EffectivenessPercent", "value": 65 },
+    "substats": [
+      { "type": "Speed", "value": 6 },
+      { "type": "CriticalHitChancePercent", "value": 5 },
+      { "type": "AttackPercent", "value": 12 },
+      { "type": "HealthPercent", "value": 10 }
+    ]
+  },
+  {
+    "id": "plus14",
+    "set": "Immunity",
+    "slot": "Ring",
+    "level": 85,
+    "enhance": 14,
+    "main": { "type": "EffectivenessPercent", "value": 60 },
+    "substats": [
+      { "type": "Speed", "value": 20 },
+      { "type": "CriticalHitChancePercent", "value": 15 },
+      { "type": "AttackPercent", "value": 20 },
+      { "type": "HealthPercent", "value": 20 }
+    ]
+  },
+  {
+    "id": "level-is-ilvl",
+    "set": "Immunity",
+    "slot": "Ring",
+    "level": 85,
+    "main": { "type": "HealthPercent", "value": 65 },
+    "substats": [
+      { "type": "Speed", "value": 18 },
+      { "type": "CriticalHitChancePercent", "value": 12 },
+      { "type": "AttackPercent", "value": 16 },
+      { "type": "HealthPercent", "value": 16 }
+    ]
+  },
+  {
+    "id": "level-as-enhance",
+    "set": "Hit",
+    "slot": "Boots",
+    "level": 12,
+    "main": { "type": "Speed", "value": 40 },
+    "substats": [
+      { "type": "AttackPercent", "value": 8 },
+      { "type": "HealthPercent", "value": 8 },
+      { "type": "DefensePercent", "value": 8 },
+      { "type": "EffectivenessPercent", "value": 8 }
+    ]
+  },
+  {
+    "id": "missing-slot",
+    "set": "Hit",
+    "enhance": 15,
+    "main": { "type": "Attack", "value": 100 },
+    "substats": [
+      { "type": "Speed", "value": 4 },
+      { "type": "Health", "value": 100 }
+    ]
+  },
+  {
+    "id": "missing-substats",
+    "set": "Hit",
+    "slot": "Weapon",
+    "enhance": 15,
+    "main": { "type": "Attack", "value": 525 }
+  }
+]
