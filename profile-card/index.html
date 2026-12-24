@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>第七史詩簡介卡助手</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%231c1820'/><circle cx='16' cy='17' r='9' fill='%23fae6e1'/></svg>">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header>
+    <div>
+      <p class="eyebrow">第七史詩</p>
+      <h1>第七史詩簡介卡助手</h1>
+      <p class="lead">上傳參考圖，複製提示詞，再把圖層 JSON 貼回來預覽。圖形 13 種，顏色 26 色，圖形加文字最多 130 層。</p>
+    </div>
+    <p class="limit" id="limitText">0 / 130 層</p>
+  </header>
+
+  <main>
+    <section class="panel prompts">
+      <div class="panel-head">
+        <h2>提示詞</h2>
+        <div class="row">
+          <button type="button" id="copyDraw">複製繪圖提示詞</button>
+          <button type="button" id="copyRevise" class="ghost">複製修改提示詞</button>
+        </div>
+      </div>
+      <div class="tab-row">
+        <label class="tabs">
+          <input type="radio" name="promptTab" value="draw" checked>
+          <span>繪圖</span>
+        </label>
+        <label class="tabs">
+          <input type="radio" name="promptTab" value="revise">
+          <span>修改</span>
+        </label>
+      </div>
+      <textarea id="promptBox" readonly></textarea>
+      <p class="hint">把參考圖和繪圖提示詞一起交給繪圖助手。拿到 JSON 後，貼到下方「匯入圖層」。要改局部時，附上參考圖、上一版 JSON 和修改提示詞。</p>
+    </section>
+
+    <section class="workspace">
+      <div class="panel stage-panel">
+        <div class="panel-head">
+          <h2>預覽</h2>
+          <label class="file-btn">上傳參考圖<input id="refFile" type="file" accept="image/*"></label>
+        </div>
+        <div class="stage-wrap">
+          <canvas id="card" width="378" height="558"></canvas>
+        </div>
+        <label class="slider">參考圖透明度
+          <input id="refOpacity" type="range" min="0" max="100" value="45">
+        </label>
+        <p class="hint">預覽用近似圖形，方便對位置。實際邊緣以遊戲內圖形為準。可在畫布上拖曳圖層。</p>
+      </div>
+
+      <div class="panel editor">
+        <div class="panel-head">
+          <h2>圖形</h2>
+          <button type="button" id="addTextBtn" class="ghost">新增文字</button>
+        </div>
+        <div class="shapes" id="shapeButtons"></div>
+        <div class="palette" id="palette"></div>
+
+        <h2>選取中的圖層</h2>
+        <div class="fields" id="fields">
+          <label>X<input id="fX" type="number" step="1"></label>
+          <label>Y<input id="fY" type="number" step="1"></label>
+          <label id="wLabel">寬<input id="fW" type="number" min="10" step="1"></label>
+          <label id="hLabel">高<input id="fH" type="number" min="10" step="1"></label>
+          <label>旋轉<input id="fR" type="number" step="1"></label>
+          <label>不透明度<input id="fO" type="number" min="1" max="100" step="1"></label>
+          <label class="wide">文字<input id="fText" type="text" maxlength="15"></label>
+          <label class="wide">說明<input id="fNote" type="text"></label>
+        </div>
+        <div class="row">
+          <button type="button" id="dupBtn" class="ghost">複製圖層</button>
+          <button type="button" id="upBtn" class="ghost">上移</button>
+          <button type="button" id="downBtn" class="ghost">下移</button>
+          <button type="button" id="delBtn" class="danger">刪除</button>
+        </div>
+
+        <h2>圖層</h2>
+        <ol id="layerList"></ol>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>匯入與匯出</h2>
+        <div class="row">
+          <button type="button" id="importBtn">匯入圖層</button>
+          <button type="button" id="sampleBtn" class="ghost">載入範例</button>
+          <button type="button" id="exportBtn" class="ghost">匯出 JSON</button>
+          <button type="button" id="listBtn" class="ghost">匯出擺放清單</button>
+          <button type="button" id="clearBtn" class="ghost">清空</button>
+        </div>
+      </div>
+      <textarea id="jsonBox" placeholder="把繪圖助手回傳的 JSON 貼在這裡，也可以貼擺放清單"></textarea>
+      <p class="hint" id="status">尚未匯入圖層。</p>
+    </section>
+  </main>
+
+  <script src="./prompts.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
